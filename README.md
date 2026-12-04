@@ -1,0 +1,47 @@
+# HD2-Map-Port
+
+把其他遊戲的地圖原樣移植進 HELLDIVERS 2（構建 25480438，HellForge 0.5），放在「關閉 TCS」任務（#92）的印模位置：
+
+- 外觀、貼圖跟原作一致。
+- 碰撞直接用原作的碰撞三角形，寫成 Havok 的 `hknpCompressedMeshShape`。
+- 任務目標和撤離點放在地圖外一座同高的平台上。
+
+已完成三張 CS2 地圖，實測正常：fy_iceworld remake（創意工坊 3232823461）、舊版 fy_iceworld、de_dust2。下一步是 GMod 和 s&box 的地圖。
+
+## 內容
+
+| 路徑 | 說明 |
+|---|---|
+| `.claude/skills/hd2-map-port/SKILL.md` | Claude Code skill：移植流程、規則、除錯方法 |
+| `docs/PORTING.md` | 摘要：成果、做法、新增地圖的步驟、踩過的坑 |
+| `docs/NOTES.md` | 完整筆記：每一版的測試紀錄、檔案格式 |
+| `memory/` | Claude Code 的專案記憶副本 |
+| `scripts/` | 建置腳本 |
+| `samples/` | 遊戲範本放這裡（不進 git，用 `scripts/fetch_samples.py` 取出） |
+
+## 不在庫裡的東西
+
+- 轉出的地圖和建好的 mod 包（`extracted*/`、`build/`、`dist/`）：地圖屬原作者，只供個人測試。
+- 遊戲原檔：範本、印模設定、`.patch_*`。
+- 第三方工具和 mod：Source2Viewer CLI（`tools/`）、靶場 mod 1.2.9（`reference/firing-range-1.2.9/data`）。
+- 暗流體移植的 `local.darkfluid-port` 和 `zz.darkfluid-resources`：在 HD2-DarkFluid-Port 庫。
+
+## 快速開始
+
+```
+pip install -r requirements.txt
+python -I scripts/fetch_samples.py
+python -I scripts/build_tcs_iceworld.py dust2
+python -I scripts/package.py dust2 Dust2-v2
+```
+
+用到的環境變數：
+
+| 變數 | 內容 |
+|---|---|
+| `HD2_GAME_DATA` | 遊戲 data 資料夾 |
+| `HD2_DARKFLUID_RESOURCES` | `zz.darkfluid-resources` 資料夾 |
+| `HD2_DARKFLUID_PORT_DIR` | `local.darkfluid-port` 資料夾 |
+| `HD2_HOST_OPS_ZIP` | 房主用的 host-ops-test zip |
+
+匯出地圖和新增地圖的完整步驟見 `docs/PORTING.md` 和 skill。

@@ -1,0 +1,13 @@
+# game files and converted maps never go into git
+samples/*
+!samples/README.md
+extracted*/
+build/
+dist/
+reference/
+tools/
+__pycache__/
+*.patch_*
+*.physics
+*.unit
+*.glb
