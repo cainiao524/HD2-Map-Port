@@ -1,11 +1,13 @@
 ---
 name: hd2-map-port
-description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box next) into HELLDIVERS 2 as the Deactivate TCS (#92) stamp, with the original look, exact triangle-mesh Havok collision, and the objectives and extraction on a platform outside the map. Use when the user wants to bring an external map into HD2, add a map to this pipeline, fix a ported map (collision, crashes, textures, colours, lighting, stratagems, objectives, extraction), or package a map release.
+description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box next) into HELLDIVERS 2 as the Deactivate TCS (#92) stamp, or, for maps bigger than that lot, as the Illuminate city Take Down Overship (#148) cannon stamp with an enlarged lot, with the original look, exact triangle-mesh Havok collision, and the objectives and extraction on a platform outside the map. Use when the user wants to bring an external map into HD2, add a map to this pipeline, fix a ported map (collision, crashes, textures, colours, lighting, stratagems, objectives, extraction, city buildings or trees intruding), or package a map release.
 ---
 
 # HD2 地圖移植
 
 把外部遊戲的地圖原樣放進 HELLDIVERS 2（構建 25480438、HellForge 0.5），取代「關閉 TCS」任務（#92）的印模內容。已完成三張 CS2 地圖：fy_iceworld remake、舊版 fy_iceworld、de_dust2，實測外觀、碰撞、任務、撤離都正常。目標是「在移植地圖上做什麼都跟原生地圖一樣正常」：戰備球、降落艙、敵人尋路、射擊都要能用。
+
+比較大的地圖（de_mirage 150 × 152 m）放進光能族城市「擊落母艦」（#148）的大炮印模，再用 code mod 把印模登記的地塊放大到 220 × 220 m。2026-12-05 實測成功：城市建築和外圍興趣點的樹都讓開，任務照常產生。見下方「城市印模」。
 
 先讀 `docs/PORTING.md`（摘要）。查格式或過去的測試結果時讀 `docs/NOTES.md`。
 
@@ -76,6 +78,28 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
      - 玩家擋得住、門和樓梯走得過。
      - 3 座電池艙和 1 顆蟲卵能完成。
      - 撤離點出現，能撤離。
+
+## 城市印模（大地圖）
+
+TCS 印模的地塊只有約 96 m。比它大的地圖走光能族城市任務 #148 TAKE DOWN OVERSHIP 的大炮印模。詳細格式見 `docs/NOTES.md`「城市印模」。
+
+1. **設定**：`remake.MAPS` 那一筆加 `stamp="city"` 和 `cannon_at=(x, y)`。
+   - `cannon_at` 是大炮組在印模座標的落點，選地圖外圍一塊平地（mirage 用東南角界外的院子 (59, −50)）。
+   - `lift` 一樣取「最低的可走地面落在地面上」。
+2. **建置**：`python -I scripts/build_city_stamp.py <名稱>`，產出在 `build/city-<名稱>`，最後一行要是 `read back OK`。
+   - 改兩個城市大炮印模：`c7ce516136b0e10f`（bundle `f3a97a38f6fa1fc4`）和 `5a54edf794bde5ed`（bundle `afa33110dba14c29`）。城市任務從中抽一個。
+   - 擺放不增、不刪、不重排，所以 S0 編號有效，不改共用的 `9ba626afa44a3aa3`（印模設定）。這個包可以跟 TCS 地圖包同時啟用。
+   - 我們的 unit 蓋掉 default 圖層裡沒有 S0 紀錄、沒有連結的擺放；大炮、鎖、曲柄、控制台、標記（S0 種類 1、4、13）整組平移；其餘沉到地下 1000 m，實體池清空。
+3. **打包**：`python -I scripts/package.py <名稱> <發佈名>`。城市地圖的包不需要 `local.darkfluid-port`。
+4. **地塊 mod**：`mods/city-stamp-lot/`（code mod `local.city-stamp-lot`，HellForge SDK 20）。
+   - 印模登記的地塊在 `generated_stamp_settings.dl_bin`：加密的 DL 檔，HellForge 補丁改不到。mod 在遊戲載入後掃描記憶體，找到這兩個印模的矩形（鍵後表頭 +0x10，每筆 {cx, cy, 半寬, 半深, 0, 1.0, 1}），核對中心和原本半寬 32，再把半寬改成 `lot.txt` 的 `half`。
+   - 半寬 = 地圖半徑 + 約 34 m。只蓋住地圖（mirage 78）時城市建築會讓開，但外圍興趣點自己的樹還會往內伸；110（220 m）實測完美，任務也照常產生。
+   - 建置：把資料夾複製到 HellForge 的 `mods/local.city-stamp-lot`，在那裡用 HellForge 建 code mod（`hellforge_mod.h` 由 HellForge SDK 提供，不在庫裡）。
+5. **測試**：
+   - 啟用地圖包和 `local.city-stamp-lot`。
+   - 掃描要 1～2 分鐘：房主等 `logs/sessions/<id>/game/mod-local.city-stamp-lot.log` 出現兩行「half size 32.0 -> 110.0」再開任務，否則產生器用的還是 64 m 地塊。
+   - 房主 F11，光能族星球，任務組 17 或 18，自定義任務選 #148。
+   - 看：地圖範圍內沒有城市建築、道路、外圍的樹；大炮目標能完成；撤離由城市地圖自己放。
 
 ## 設計重點（為什麼這樣做）
 

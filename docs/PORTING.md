@@ -12,7 +12,7 @@
 | fy_iceworld（舊版） | CS2 的 maps/fy_iceworld.vpk | 9170 面、8 種材質 | 484 面 → 1 個網格形狀 | `zz.iceworld-vanilla-tcs` | `dist/IceWorld-Original-v3.zip` |
 | de_dust2 | CS2 的 maps/de_dust2.vpk | 432 萬面、238 種材質，5 個 unit | 42 萬面 → 32 個網格形狀、11 個 unit | `zz.dust2-tcs` | `dist/Dust2-v4.zip` |
 | de_dust2 最高畫質 | 同上，貼圖原解析度、透明裁切、色調、室內燈 | 11 個 unit，GPU 約 2 GB | 同上 | `zz.dust2-tcs` | `dist/Dust2-HQ-v3.zip` |
-| de_mirage（城市印模，待測） | CS2 的 maps/de_mirage.vpk | 見下方「城市印模」 | 12.3 萬面 → 12 個網格形狀 | `zz.mirage-city` | `dist/Mirage-City-v1.zip` |
+| de_mirage（城市印模，地塊 220 m 實測成功） | CS2 的 maps/de_mirage.vpk | 見下方「城市印模」 | 12.3 萬面 → 12 個網格形狀 | `zz.mirage-city` | `dist/Mirage-City-v1.zip` |
 
 - 每個發佈包都有三樣東西：
   - 主 mod `local.darkfluid-port`：三個包都一樣，裝一次就好。
@@ -60,7 +60,7 @@
      - 有屋頂的地板每 5 m 一盞暖色補光，取代反彈光。補光不跟時間變化。
    - 燈的座標：glTF (x, y, z) = CS2 (y, z, x) × 0.0254。
 
-## 城市印模（2026-12-04 起測試）
+## 城市印模（2026-12-04 起，2026-12-05 實測成功）
 
 把地圖放進光能族城市任務「擊落母艦」（TAKE DOWN OVERSHIP，#148）的大炮印模，測試城市印模能不能用來移植地圖。第一張是 de_mirage。腳本是 `scripts/build_city_stamp.py`，細節在 NOTES.md「城市印模」。
 
@@ -68,6 +68,9 @@
   - 每個印模的 bundle 就是它的資源包（`f3a97a38f6fa1fc4`、`afa33110dba14c29`）。
   - 新資源放進那個 bundle 的 `.patch_0`，兩份內容一樣。
 - **地塊只有 64 × 64 m。** 城市地面確實平，但印模只佔一個地塊，四周是城市自己的建築和道路。mirage 約 150 × 150 m，會蓋到旁邊的街區。
+  - 解法（2026-12-05 實測成功）：code mod `local.city-stamp-lot`（`mods/city-stamp-lot/`）在載入後把記憶體裡 `generated_stamp_settings` 這兩個印模的佔地矩形改大。那個檔案是加密的 DL 檔，HellForge 補丁改不到。
+  - 半寬寫在 `lot.txt`（`half 110` = 220 × 220 m）。取地圖半徑加約 34 m：156 m 時城市建築已讓開，但外圍興趣點的樹還會伸進來。
+  - mod 掃描記憶體要 1～2 分鐘。房主等日誌 `mod-local.city-stamp-lot.log` 出現「half size 32.0 -> 110.0」再開任務。
 - **不改印模設定：** 擺放不增、不刪、不重排，S0 紀錄的編號都還有效，所以不必改共用的 `9ba626afa44a3aa3.patch_0`。
   - 這個包可以跟 TCS 地圖包、暗流體資源包同時啟用。
   - 我們的 unit 蓋掉 default 圖層裡沒有 S0 紀錄、沒有連結的擺放；不要的擺放沉到地下 1000 m。

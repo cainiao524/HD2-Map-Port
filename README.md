@@ -8,6 +8,8 @@
 
 已完成三張 CS2 地圖，實測正常：fy_iceworld remake（創意工坊 3232823461）、舊版 fy_iceworld、de_dust2。下一步是 GMod 和 s&box 的地圖。
 
+比較大的地圖改放進光能族城市任務「擊落母艦」（#148）的大炮印模（`scripts/build_city_stamp.py`），再用 code mod `mods/city-stamp-lot/` 在載入後把印模登記的地塊從 64 m 放大到 220 m，讓城市建築和外圍的樹讓開。de_mirage 已實測成功（2026-12-05）。
+
 ## 內容
 
 | 路徑 | 說明 |
@@ -17,6 +19,7 @@
 | `docs/NOTES.md` | 完整筆記：每一版的測試紀錄、檔案格式 |
 | `memory/` | Claude Code 的專案記憶副本 |
 | `scripts/` | 建置腳本 |
+| `mods/city-stamp-lot/` | code mod 原始碼：載入後放大城市大炮印模登記的地塊（`lot.txt` 設半寬） |
 | `samples/` | 遊戲範本放這裡（不進 git，用 `scripts/fetch_samples.py` 取出） |
 
 ## 不在庫裡的東西

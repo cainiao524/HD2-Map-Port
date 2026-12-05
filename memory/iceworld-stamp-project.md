@@ -52,4 +52,5 @@ metadata:
 **Why:** 使用者想要能從外部匯入任意地圖做成印模，fy_iceworld 是第一張。
 **How to apply:** 轉出的地圖資源屬工作坊作者，不放進公開 GitHub 庫。
 
-- 2026-12-04 城市印模測試：de_mirage 放進光能族城市「擊落母艦」（#148）的兩個城市大炮印模 c7ce516136b0e10f / 5a54edf794bde5ed（地塊只有 64×64 m），腳本 `iceworld/scripts/build_city_stamp.py`，包 `mods/zz.mirage-city`（不改 9ba626 設定，可跟 TCS 包並存）。印模設定的目標類型是自己的列舉，不是目標表列號。貼圖改帶完整 mip（FULL_MIPS）。待使用者實測。
+- 2026-12-04 城市印模測試：de_mirage 放進光能族城市「擊落母艦」（#148）的兩個城市大炮印模 c7ce516136b0e10f / 5a54edf794bde5ed（地塊只有 64×64 m），腳本 `iceworld/scripts/build_city_stamp.py`，包 `mods/zz.mirage-city`（不改 9ba626 設定，可跟 TCS 包並存）。印模設定的目標類型是自己的列舉，不是目標表列號。貼圖改帶完整 mip（FULL_MIPS）。
+- 2026-12-05 使用者實測城市印模「完美」：code mod `local.city-stamp-lot`（`mods/city-stamp-lot/`，lot.txt `half 110` = 220 m）在載入後改記憶體裡 generated_stamp_settings 的佔地矩形，城市建築和外圍 POI 的樹都讓開。半寬取地圖半徑 + 約 34 m。比 64 m 大的地圖可以走城市印模。
