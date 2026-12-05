@@ -2,8 +2,8 @@
   "format": 1,
   "id": "local.city-stamp-lot",
   "name": "City Stamp Lot",
-  "version": "0.1.0",
-  "description": "實驗：把光能族城市「擊落母艦」兩個大炮印模（c7ce516136b0e10f、5a54edf794bde5ed）的佔地矩形從 64 x 64 m 改大（lot.txt 的 half，預設 110 = 220 x 220 m），搭配 zz.mirage-city。載入時在記憶體裡改 generated_stamp_settings 的資料，不改其他東西。適用構建 25480438。",
+  "version": "0.2.0",
+  "description": "實驗：把光能族城市「擊落母艦」兩個大炮印模（c7ce516136b0e10f、5a54edf794bde5ed）的佔地矩形從 64 x 64 m 改大（lot.txt 的 half，預設 110 = 220 x 220 m），搭配 zz.mirage-city。載入後幾秒內在記憶體裡改 generated_stamp_settings 的資料，不改其他東西。適用構建 25480438。",
   "gameplay": true,
   "code": { "dll": "city_stamp_lot.dll", "sdk": 20 }
 }

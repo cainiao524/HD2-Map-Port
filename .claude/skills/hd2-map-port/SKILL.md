@@ -96,8 +96,9 @@ TCS 印模的地塊只有約 96 m。比它大的地圖走光能族城市任務 #
    - 半寬 = 地圖半徑 + 約 34 m。只蓋住地圖（mirage 78）時城市建築會讓開，但外圍興趣點自己的樹還會往內伸；110（220 m）實測完美，任務也照常產生。
    - 建置：把資料夾複製到 HellForge 的 `mods/local.city-stamp-lot`，在那裡用 HellForge 建 code mod（`hellforge_mod.h` 由 HellForge SDK 提供，不在庫裡）。
 5. **測試**：
-   - 啟用地圖包和 `local.city-stamp-lot`。
-   - 掃描要 1～2 分鐘：房主等 `logs/sessions/<id>/game/mod-local.city-stamp-lot.log` 出現兩行「half size 32.0 -> 110.0」再開任務，否則產生器用的還是 64 m 地塊。
+   - 啟用地圖包和 `local.city-stamp-lot`；不需要 `local.darkfluid-port`。
+   - 房主等 `logs/sessions/<id>/mod-local.city-stamp-lot.log` 出現兩行「half size 32.0 -> 110.0」再開任務。0.2.0 的快速查找（紀錄在 64 KB 邊界後 0x3F64）載入後幾秒就改好。
+   - 地塊沒改好就進城市任務，或在產生地圖途中才改（0.1.0 全掃描要 1～2 分鐘），會在 SpawnLevelLayers 崩潰；日誌寫「found by the full scan」時要特別注意。
    - 房主 F11，光能族星球，任務組 17 或 18，自定義任務選 #148。
    - 看：地圖範圍內沒有城市建築、道路、外圍的樹；大炮目標能完成；撤離由城市地圖自己放。
 

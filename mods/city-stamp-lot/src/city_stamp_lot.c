@@ -11,8 +11,14 @@
  * It checks them again every 15 s and scans again if a record moved. Nothing else is changed; on any other build
  * nothing matches and nothing is written.
  *
- * Experiment (2026-12-04): whether the city generator clears its own buildings and roads over a bigger lot, or fails
- * to place the stamp at all (then the mission would not generate). */
+ * 0.2.0 (2026-12-05): the full scan takes 50-120 s. Two sessions that started the city mission before it ended crashed
+ * in the level pass SpawnLevelLayers (one while the scan was running, one 2 s after the lot was written mid-generation);
+ * every session that started it after the write played. So the mod first tries a fast lookup for 60 s: in all three
+ * sessions that found them, c7ce's rectangle sat 0x3F64 past a 64 KB boundary and 5a54's 0x104B8 after it, so only
+ * that spot of each 64 KB is read (milliseconds) and both rectangles must match. The full scan is the fallback.
+ *
+ * Tested (2026-12-04/05): the city generator clears its own buildings, roads and points of interest over the bigger
+ * lot, and the mission still generates. */
 #include "hellforge_mod.h"
 
 #include <windows.h>
@@ -85,6 +91,41 @@ static void Scan(void)
     }
 }
 
+#define FAST_OFFSET 0x3F64u   /* c7ce's rectangle past a 64 KB boundary */
+#define FAST_PAIR 0x104B8u    /* 5a54's rectangle after c7ce's */
+#define FAST_MS 60000u        /* how long after the game's load the fast lookup is tried (then the full scan) */
+
+/* A rectangle of this stamp at `at`: centre, original or patched half size, 0, 1.0, u32 1. */
+static int RectIs(uintptr_t at, const Lot* lot)
+{
+    float r[6];
+    uint32_t one = 0;
+    if (!ReadProc(at, r, sizeof r) || !ReadProc(at + 0x18, &one, 4)) return 0;
+    return one == 1 && Near(r[0], lot->cx) && Near(r[1], lot->cy) && Near(r[4], 0.0f) && Near(r[5], 1.0f) &&
+           ((Near(r[2], lot->half) && Near(r[3], lot->half)) || (Near(r[2], g_half) && Near(r[3], g_half)));
+}
+
+static void FastFind(void)
+{
+    uintptr_t at = 0x10000;
+    MEMORY_BASIC_INFORMATION mi;
+    while (at < 0x7FFFFFFF0000ull && VirtualQuery((LPCVOID)at, &mi, sizeof mi) == sizeof mi)
+    {
+        uintptr_t base = (uintptr_t)mi.BaseAddress, end = base + mi.RegionSize;
+        DWORD prot = mi.Protect & 0xFF;
+        if (mi.State == MEM_COMMIT && mi.Type == MEM_PRIVATE && !(mi.Protect & PAGE_GUARD) &&
+            (prot == PAGE_READWRITE || prot == PAGE_READONLY))
+            for (uintptr_t p = (base + 0xFFFF) & ~(uintptr_t)0xFFFF; p + FAST_OFFSET + 0x1C <= end; p += 0x10000)
+                if (RectIs(p + FAST_OFFSET, &g_lots[0]) && RectIs(p + FAST_OFFSET + FAST_PAIR, &g_lots[1]))
+                {
+                    g_lots[0].rect = p + FAST_OFFSET;
+                    g_lots[1].rect = p + FAST_OFFSET + FAST_PAIR;
+                    return;
+                }
+        at = end;
+    }
+}
+
 static void Patch(Lot* lot)
 {
     float h[2] = {g_half, g_half}, now[2];
@@ -104,6 +145,7 @@ static DWORD WINAPI Worker(LPVOID unused)
 {
     (void)unused;
     int reported = 0;
+    DWORD start = GetTickCount();
     for (int round = 0;; round++)
     {
         int missing = 0;
@@ -124,18 +166,24 @@ static DWORD WINAPI Worker(LPVOID unused)
             }
             if (!lot->rect) missing++;
         }
+        int fast = GetTickCount() - start < FAST_MS;
         if (missing)
         {
             DWORD t0 = GetTickCount();
-            Scan();
+            if (fast) FastFind(); else Scan();
             int found = 0;
             for (size_t k = 0; k < LOTS; k++) if (g_lots[k].rect) { found++; Patch(&g_lots[k]); }
-            if (found || !reported || round % 20 == 0)
-                hf->log(g_mod, "scan %d: %d of %u lot records found (%lu ms)", round, found, (unsigned)LOTS,
-                        (unsigned long)(GetTickCount() - t0));
-            reported = 1;
+            if (found || (!fast && (!reported || round % 20 == 0)))
+            {
+                hf->log(g_mod, "%s %d: %d of %u lot records found (%lu ms, %lu s after load)", fast ? "fast lookup" : "scan",
+                        round, found, (unsigned)LOTS, (unsigned long)(GetTickCount() - t0),
+                        (unsigned long)((GetTickCount() - start) / 1000));
+                if (!fast) reported = 1;
+            }
+            if (!fast && found)
+                hf->log(g_mod, "found by the full scan: a mission started before this line was made with the 64 m lot");
         }
-        Sleep(missing ? 10000 : 15000);
+        Sleep(missing ? (fast ? 1000 : 10000) : 15000);
     }
     return 0;
 }
