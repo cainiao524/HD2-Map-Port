@@ -19,6 +19,10 @@
 | `docs/NOTES.md` | 完整筆記：每一版的測試紀錄、檔案格式 |
 | `memory/` | Claude Code 的專案記憶副本 |
 | `scripts/` | 建置腳本 |
+| `scripts/stamp_footprints.py` | 查印模的佔地（`generated_stamp_settings`）和登記（`generated_location_groups`）；`summary` 印出各類印模的總表 |
+| `docs/stamp_names_25480438.txt` | 印模鍵對照名稱（115 個，來自 FileDiver 雜湊表和前綴推測） |
+| `docs/tcs_area_dust2.txt` | dust2 用的 TCS 印模佔地圓（配 `local.darkfluid-port` 1.3.1 的 `tcs_area.txt`） |
+| `screens/` | 研究中：在任務地圖放播自己影片的大螢幕（Bad Apple 測試；需要 RAD Video Tools 轉 Bink 2，還沒實測） |
 | `mods/city-stamp-lot/` | code mod 原始碼：載入後放大城市大炮印模登記的地塊（`lot.txt` 設半寬） |
 | `samples/` | 遊戲範本放這裡（不進 git，用 `scripts/fetch_samples.py` 取出） |
 

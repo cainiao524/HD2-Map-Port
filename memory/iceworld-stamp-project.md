@@ -52,6 +52,10 @@ metadata:
 - 2026-12-05 結論：使用者說 v5（只用 CS2 燈＋金屬修正）室外太黑，「上一版已經夠用，先暫停調燈光」。程式設定已改回 HQ-v4（CS2 燈 ×3、天空遮蔽補光），`metal=True` 留著但不用。
 - 2026-12-05 TCS 印模佔地放大：`local.darkfluid-port` 1.3.1 讀 mod 資料夾的 `tcs_area.txt`（`circle x y r`），兩個 TCS 印模改用這些圓；dust2 用 `iceworld/tcs_area_dust2.txt`（35 個 40 m 圓）。使用者實測地形整平。已推 HD2-DarkFluid-Port（2f2030e）。
 
+- 2026-12-05 已完成（side session）：印模佔地總整理寫進 iceworld/NOTES.md「印模佔地（登記面積）總整理」，工具 analysis/stamp_footprints.py。重點：佔地可放大、外接半徑 +0xD8（載入時算）不要改；+0x190 地圖類型 0 野外/2 殖民地/3 城市/5 工廠；殖民地、工廠、野外大型主線的放大都還沒實測。原本的需求：分析整理「怎麼修改所有印模的登記面積」，範圍包括主線和前置任務、支線、興趣點，以及野外、殖民地內外、城市、工廠各種地圖。已知兩種做法：TCS 的圓（`tcs_area.txt`，darkfluid-port 1.3.1）、城市的矩形（`local.city-stamp-lot`）；佔地紀錄在 `generated_stamp_settings`（鍵後 +0x00 圓、+0x10 矩形），登記在 `generated_location_groups`。
+
+- 另一個下一步（使用者 2026-12-05）：分析怎麼改城市裡的動態大螢幕畫面，做出類似戰地 4「上海之圍」那樣的動態大螢幕（使用者記得有公開 mod 改過）。先用 `BadApple.mp4`（8 MB）替換艦橋上的影片做測試。
+
 格式筆記與進度在 `iceworld/NOTES.md`（physics 包裝、Havok tagfile、已認出的雜湊名稱）。
 
 **Why:** 使用者想要能從外部匯入任意地圖做成印模，fy_iceworld 是第一張。

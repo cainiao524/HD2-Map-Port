@@ -86,6 +86,26 @@
 - **貼圖：** 從 mirage 開始帶完整 mip，檔頭仍是不串流的 `44dae7fc 0 ffffffff`。
 - **開任務：** 房主 F11，光能族星球，任務組 17 或 18，自定義任務選 #148。
 
+## 各類印模的佔地（2026-12-05 分析，只做了資料分析）
+
+細節、欄位表、代表性印模鍵在 NOTES.md「印模佔地（登記面積）總整理」。工具 `analysis/stamp_footprints.py`。
+
+- **兩份資料，分開看：**
+  - 佔地 = `generated_stamp_settings` 的圓（h+0x00）和矩形（h+0x10）：地形整平、其他東西讓開的範圍。檔案是 4096 格的雜湊表（每格 0x70：鍵 + 0x68 的紀錄，格號 = 鍵 & 0xFFF），整個檔載入在 64 KB 對齊的位址，紀錄位址 = 基底 + 檔案位移。
+  - 登記 = `generated_location_groups` 的地點項目：+0xD8 外接半徑（載入時由佔地算出，SpreadLocations 用它排間距）、+0x134/+0x138 子區、+0x148 淨空、+0x190 地圖類型（0 野外、2 殖民地、3 城市、5 工廠）、+0x60 難度。
+- **規則：佔地可以放大，外接半徑不要改。** TCS 的 35 個圓、城市 220 m 的矩形都沒動半徑，實測正常；半徑改成 143～187 m 會一直重新產生。
+- **主線、步驟、支線、POI 不在登記裡分**，是任務列的目標槽決定要哪種目標類型，再從登記裡挑符合這張地圖的印模。步驟也各自佔一個印模。
+
+| 地圖 | 佔地形狀 | 典型大小 | 改法 | 狀態 |
+|---|---|---|---|---|
+| 野外（目標、據點、POI、撤離） | 1～18 個圓 | 目標外接中位 47 m（最大 220）、POI 4～53 m、補給箱 2～4 m | 換登記的形狀（`tcs_area.txt` 做法）或改共用紀錄的圓 | TCS 實測成功 |
+| 城市地塊 | 1 個矩形 | 64 × 64 m | 改共用紀錄的矩形（`local.city-stamp-lot`） | 220 m 實測成功 |
+| 城市其他、外緣 | 矩形 | 32～144 m | 同上 | 未測 |
+| 殖民地內 / 外 | 32 m 格線的矩形 | 64～128 m / 30～160 m | 同上 | 未測 |
+| 工廠（只有機器人） | 1 個矩形 | 22～132 m | 同上 | 未測 |
+
+- **限制：** 佔地越大，其他印模越難放，全部放不下時地圖一直重新產生；改動要在第一次產生地圖之前完成；連線時每個玩家都自己產生地圖，所以都要用同一份 mod 和設定。
+
 ## 新增一張地圖
 
 1. 用 Source2Viewer 匯出到 `extracted_<名稱>/glb` 和 `extracted_<名稱>/physglb`；要燈的話再匯出實體資料到 `extracted_<名稱>/ents`。
@@ -129,6 +149,8 @@
 | `scripts/cms.py`、`scripts/cms_decode.py` | 三角網格碰撞的編碼器、解碼器 |
 | `scripts/physics_writer.py`、`scripts/havok_tag.py` | physics 資源包裝、Havok tagfile |
 | `scripts/lights.py` | 室內燈和補光的燈 unit 與擺放 |
-| `docs/tcs_area_dust2.txt`（本機 `iceworld/tcs_area_dust2.txt`） | dust2 用的 TCS 印模佔地圓（放進 `local.darkfluid-port` 資料夾改名 `tcs_area.txt`） |
+| `tcs_area_dust2.txt` | dust2 用的 TCS 印模佔地圓（放進 `local.darkfluid-port` 資料夾改名 `tcs_area.txt`） |
 | `scripts/package.py` | 打包發佈資料夾和 zip |
+| `../analysis/stamp_footprints.py` | 各類印模的佔地和登記（`summary` 印總表，給鍵印單一印模） |
+| `../analysis/stamp_names_25480438.txt` | 印模鍵 → 名稱（115 個） |
 | `samples/7d0c4ee7abd87998.physics` | 網格碰撞的範本（遊戲原檔） |
