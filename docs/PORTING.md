@@ -1,6 +1,6 @@
 # CS2 地圖移植到 HELLDIVERS 2：摘要
 
-2026-12-04 狀態：fy_iceworld remake、舊版 fy_iceworld、de_dust2 三張都完成，實測沒有問題。外觀、貼圖、碰撞都跟 CS2 一致，任務能完成也能撤離。
+2026-12-05 狀態：fy_iceworld remake、舊版 fy_iceworld、de_dust2 三張都完成，實測沒有問題。外觀、貼圖、碰撞都跟 CS2 一致，任務能完成也能撤離。dust2 的戰備球（v4 起）、鐵絲網透明（HQ-v1）實測正常；HQ-v2（色調）、HQ-v3（室內燈）待測。
 
 細節、格式筆記和每一版的測試紀錄在 [NOTES.md](NOTES.md)，這份只整理結論。
 
@@ -8,9 +8,11 @@
 
 | 地圖 | 來源 | 外觀 | 碰撞 | 地圖包 | 發佈包 |
 |---|---|---|---|---|---|
-| fy_iceworld remake | 創意工坊 3232823461 | 249 萬面、45 種材質，2 個 unit | 208 萬面 → 128 個網格形狀、43 個 unit | `zz.iceworld-remake-tcs` | `dist/IceWorld-Remake-v2.zip` |
-| fy_iceworld（舊版） | CS2 的 maps/fy_iceworld.vpk | 9170 面、8 種材質 | 484 面 → 1 個網格形狀 | `zz.iceworld-vanilla-tcs` | `dist/IceWorld-Original-v2.zip` |
-| de_dust2 | CS2 的 maps/de_dust2.vpk | 432 萬面、238 種材質，5 個 unit | 42 萬面 → 32 個網格形狀、11 個 unit | `zz.dust2-tcs` | `dist/Dust2-v2.zip` |
+| fy_iceworld remake | 創意工坊 3232823461 | 249 萬面、45 種材質，2 個 unit | 208 萬面 → 128 個網格形狀、43 個 unit | `zz.iceworld-remake-tcs` | `dist/IceWorld-Remake-v3.zip` |
+| fy_iceworld（舊版） | CS2 的 maps/fy_iceworld.vpk | 9170 面、8 種材質 | 484 面 → 1 個網格形狀 | `zz.iceworld-vanilla-tcs` | `dist/IceWorld-Original-v3.zip` |
+| de_dust2 | CS2 的 maps/de_dust2.vpk | 432 萬面、238 種材質，5 個 unit | 42 萬面 → 32 個網格形狀、11 個 unit | `zz.dust2-tcs` | `dist/Dust2-v4.zip` |
+| de_dust2 最高畫質 | 同上，貼圖原解析度、透明裁切、色調、室內燈 | 11 個 unit，GPU 約 2 GB | 同上 | `zz.dust2-tcs` | `dist/Dust2-HQ-v3.zip` |
+| de_mirage（城市印模，待測） | CS2 的 maps/de_mirage.vpk | 見下方「城市印模」 | 12.3 萬面 → 12 個網格形狀 | `zz.mirage-city` | `dist/Mirage-City-v1.zip` |
 
 - 每個發佈包都有三樣東西：
   - 主 mod `local.darkfluid-port`：三個包都一樣，裝一次就好。
@@ -31,28 +33,55 @@
    - 每個 glTF primitive 是一個網格組，用 u16 索引。
    - 拆成多個 unit，每個最多 120 萬頂點、64 種材質。dust2 單一 unit 時 165 MB 的頂點緩衝建不出來，開機就崩潰。
    - 材質仿靶場 mod：顏色貼圖 BC 壓縮，加上法線貼圖。
-   - 需要透明裁切的材質（植物、鐵窗、貼花）先不畫。
+   - 透明裁切（MASK）的材質（鐵絲網、鐵窗、植物）用遊戲的樹葉材質畫（`cutout=True`）；半透明（BLEND，貼花、招牌）還不畫。
+   - glTF 的 baseColorFactor 是 CS2 的材質色調，要烘進顏色貼圖（`tint=True`），不然像 A 包的藍布會變灰。
+   - 貼圖要帶完整 mip，檔頭用不串流的 `44dae7fc 0 ffffffff`。串流檔頭配單一 mip 會在開機時崩潰（cbble 包，`exe+0x5670b4`）。
 3. **碰撞**：
    - CS2 的碰撞三角形原樣寫成 Havok 的 `hknpCompressedMeshShape`（`scripts/cms.py`）。
    - 每個網格形狀最多 2 萬面，每個碰撞 unit 掛 3 個 actor。
    - 碰撞 unit 沉到地底 30 m，形狀往上補回 30 m，避免畫出基底 unit 的紫色方塊。
    - playerclip、grenadeclip 和天空邊界不搬，不放空氣牆。
+   - 物理材質依 CS2 的碰撞群組名對應到 concrete、stone、metal、wood、gravel。全部用 default 時，補給之類的戰備球在地圖上一直彈：它們要求落點附近有降落艙（hellpod）導航網格，而導航網格不收 default 材質的碰撞。
 4. **印模**：
    - 刪掉原本的建築、道具、蒸汽、孢子樹和蟲卵，只留 1 顆蟲卵；沒有蟲卵，蟲卵目標會卡在 0/0。
    - 留下任務邏輯：控制器、3 座電池艙、按鈕和撤離點。
    - 連結表跟著擺放順序重新編號，S0 設定也一起清理。
    - 新資源一定要列進印模的 package 清單，否則不會載入。
-5. **任務平台與抬高**：
-   - 蟲子的尋路不認地圖的碰撞，所以整張地圖抬高：fy_iceworld 10 m，dust2 14 m。
+5. **任務平台與高度**：
+   - 地圖貼地：最低的可走地面落在印模地面上，比主地面低的地方才不會被地形填掉。舊版 fy_iceworld 抬 0 m，remake 抬 2.1 m，dust2 抬 4.5 m（`lift`）。
+   - 以前用方塊碰撞時，蟲子尋路不認地圖碰撞，所以把地圖抬高 10–14 m。改成三角網格碰撞後，蟲子會照碰撞尋路，地圖就放回地面（v3）。
    - 任務目標和撤離點放在地圖南邊一座同高的平台上。
    - 地圖本身不改：進出地圖靠重新部署。
+
+6. **燈光**（`scripts/lights.py`，`lights=True`）：
+   - 遊戲自己的太陽和天空照戶外，不搬 CS2 的太陽，也不搬烘焙光照，地圖會跟著遊戲的時間變化。
+   - CS2 室內大多靠光照貼圖的反彈光。改用遊戲原生的燈 unit（照抄 `content/env_ship/shiplight`，清掉船的引用）放在印模裡：
+     - CS2 的燈實體裡在屋頂下的那些，照位置、顏色、亮度、範圍搬過來。
+     - 有屋頂的地板每 5 m 一盞暖色補光，取代反彈光。補光不跟時間變化。
+   - 燈的座標：glTF (x, y, z) = CS2 (y, z, x) × 0.0254。
+
+## 城市印模（2026-12-04 起測試）
+
+把地圖放進光能族城市任務「擊落母艦」（TAKE DOWN OVERSHIP，#148）的大炮印模，測試城市印模能不能用來移植地圖。第一張是 de_mirage。腳本是 `scripts/build_city_stamp.py`，細節在 NOTES.md「城市印模」。
+
+- **印模：** 城市版的大炮印模有兩個，`c7ce516136b0e10f` 和 `5a54edf794bde5ed`，城市任務會從中抽一個，所以兩個都改。
+  - 每個印模的 bundle 就是它的資源包（`f3a97a38f6fa1fc4`、`afa33110dba14c29`）。
+  - 新資源放進那個 bundle 的 `.patch_0`，兩份內容一樣。
+- **地塊只有 64 × 64 m。** 城市地面確實平，但印模只佔一個地塊，四周是城市自己的建築和道路。mirage 約 150 × 150 m，會蓋到旁邊的街區。
+- **不改印模設定：** 擺放不增、不刪、不重排，S0 紀錄的編號都還有效，所以不必改共用的 `9ba626afa44a3aa3.patch_0`。
+  - 這個包可以跟 TCS 地圖包、暗流體資源包同時啟用。
+  - 我們的 unit 蓋掉 default 圖層裡沒有 S0 紀錄、沒有連結的擺放；不要的擺放沉到地下 1000 m。
+- **任務邏輯：** 大炮、兩個鎖、地下的曲柄、控制台、目標標記和大炮底下的 kill volume 整組搬到地圖外圍的一塊平地上。
+  - 「取得存取碼」等步驟目標在城市別處。撤離點由城市地圖自己放。
+- **貼圖：** 從 mirage 開始帶完整 mip，檔頭仍是不串流的 `44dae7fc 0 ffffffff`。
+- **開任務：** 房主 F11，光能族星球，任務組 17 或 18，自定義任務選 #148。
 
 ## 新增一張地圖
 
 1. 用 Source2Viewer 匯出到 `extracted_<名稱>/glb` 和 `extracted_<名稱>/physglb`。
 2. 在 `scripts/remake.py` 的 `MAPS` 加一筆設定：
    - 必填：資料夾、unit 名稱、貼圖前綴（tag）、不搬的碰撞網格、不畫的材質。
-   - 視需要：抬高高度、貼圖上限、平台位置。
+   - 視需要：抬高高度（讓最低的可走地面貼地）、貼圖上限、平台位置。
 3. 在 `scripts/package.py` 的 `MAPS` 和 `PACKS` 各加一筆：標題、說明、地圖包資料夾名。
 4. 建置：`python -I build_tcs_iceworld.py <名稱>`，產出在 `build/tcs-<名稱>-keeplogic`。
 5. 打包：`python -I package.py <名稱> <發佈名>`，產出在 `dist/`。
@@ -66,9 +95,15 @@
 | 到處是紫色半透明方塊 | 基底 unit 5ae9 是 kill volume，會畫出 1 m 方塊 | 碰撞 unit 沉到地底 30 m |
 | 載入任務崩潰（exe+0xd827de） | 單一形狀的 actor 用了複合形狀才有的旗標 | actor 旗標 1、種類只寫低位元組 |
 | 開機崩潰（exe+0x6a9c1d） | 外觀 unit 太大，CreatePlacedResource 失敗 | 外觀拆成多個 unit |
-| 蟲子穿牆 | 敵人尋路不看碰撞 | 地圖抬高 |
+| 蟲子穿牆 | 方塊碰撞時敵人尋路不看碰撞 | 改用三角網格碰撞後蟲子會照碰撞走，地圖不必再抬高 |
 | 門走不過去 | 1 m 方塊近似碰撞 | 改用三角網格碰撞 |
 | 沒有撤離點 | 降落點擺放跟著 default 圖層被刪 | 保留 S0 第 5 類紀錄指定的擺放 |
+| 補給戰備球在地圖上一直彈 | 碰撞用 default 材質，沒有 hellpod 導航網格 | 依群組名用 concrete、stone、metal、wood、gravel |
+| 屋頂丟不了補給（軌道可以） | 走不上去的屋頂沒有 hellpod 導航網格，原版也一樣 | 不用修 |
+| 鐵絲網、鐵窗不見或是實心 | 靶場材質沒有透明裁切 | 用樹葉材質 2d75cc65（`cutout=True`） |
+| 布料、物件顏色不對（灰色） | 沒套 baseColorFactor | 色調烘進貼圖（`tint=True`） |
+| 室內全黑 | CS2 室內靠烘焙光照 | 遊戲原生燈 unit（`lights=True`） |
+| 開機崩潰（exe+0x5670b4） | 串流檔頭 `92b03b8c 1 3` 配單一 mip | 不串流檔頭加完整 mip |
 
 ## 檔案
 
@@ -76,7 +111,9 @@
 |---|---|
 | `scripts/remake.py` | 各地圖設定、外觀、材質、碰撞三角形 |
 | `scripts/build_tcs_iceworld.py` | 改寫 TCS 印模、產生地圖包 |
+| `scripts/build_city_stamp.py` | 改寫城市大炮印模、產生地圖包（`stamp="city"` 的地圖） |
 | `scripts/cms.py`、`scripts/cms_decode.py` | 三角網格碰撞的編碼器、解碼器 |
 | `scripts/physics_writer.py`、`scripts/havok_tag.py` | physics 資源包裝、Havok tagfile |
+| `scripts/lights.py` | 室內燈和補光的燈 unit 與擺放 |
 | `scripts/package.py` | 打包發佈資料夾和 zip |
 | `samples/7d0c4ee7abd87998.physics` | 網格碰撞的範本（遊戲原檔） |

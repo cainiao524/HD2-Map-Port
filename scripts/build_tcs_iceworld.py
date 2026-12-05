@@ -33,6 +33,7 @@ import hd2data as hd
 import patchwriter
 import physics_writer as pw
 import unit_nodes
+import lights
 import build_iceworld_mesh as bim
 import iceworld_materials as imat
 import remake
@@ -529,7 +530,12 @@ def main(variant="keeplogic"):
     plat, plat_res = platform_unit(base, pmat)
     ramps, ramp_res = ramp_units(base, pmat)
     tests, test_res = test_units(base, mats, game)
+    light_place, light_res = [], []
+    if remake.LIGHTS:
+        ents = os.path.join(remake.ROOT, "ents", "maps", remake.MAPS[MAP]["map"], "entities", "default_ents.vents")
+        light_place, light_res = lights.lights(game, ents)
     ours = [unit_hash] + parts + [plat] + ramps + [(h, at) for h, _, _, _, at in cols] + (tests if TESTS else [])
+    ours += light_place
 
     ssrc = os.path.join(PACK, f"{SETTINGS_BUNDLE}.patch_0")
     spack = hd.DataDir(PACK, files=[ssrc])
@@ -565,7 +571,7 @@ def main(variant="keeplogic"):
     for h, cu_, g, ph, _ in cols:
         resources.append((U, f"{h:016x}", cu_, b"", g))
         resources.append((PH, f"{h:016x}", ph, b"", b""))
-    resources += plat_res + ramp_res
+    resources += plat_res + ramp_res + light_res
     if TESTS:
         resources += test_res
 

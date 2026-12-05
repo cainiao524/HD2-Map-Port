@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 7a2b9c0d-6635-4011-85d5-9c2f3611f3e3
-  modified: 2026-12-04T05:35:29.627Z
+  modified: 2026-12-04T12:01:00.309Z
 ---
 
 目標（2026-12-03 起）：把 CS2 地圖 fy_iceworld 移植成 HD2 印模，地圖外放撤離點和一個「按下即完成任務」的按鈕，碰撞要是遊戲原生的 Havok 形狀，不用空氣牆近似。工作資料夾 `iceworld/`（scripts、extracted、tools/source2viewer-21.2）。
@@ -37,13 +37,19 @@ metadata:
 - 撤離點（降落點）是印模 default 圖層裡的一個擺放，由 S0 第 5 類紀錄指定，不能刪。
 
 2026-12-04 之後：
-- 每張地圖的任務目標和撤離點都放在地圖外一座同高的平台上。地圖整張抬高（蟲子的尋路不認地圖碰撞）。
+- 每張地圖的任務目標和撤離點都放在地圖外一座同高的平台上。當時地圖整張抬高 10–14 m，因為方塊碰撞時蟲子尋路不認地圖碰撞。
 - 使用者不要為了連接平台而改動移植地圖，例如加坡道：玩家可以重新部署進出。舊版 fy_iceworld 和 dust2 都照原樣。
 
 - 2026-12-04：使用者要求碰撞跟 CS2 外觀一致，三張圖都改用三角網格碰撞（hknpCompressedMeshShape，`scripts/cms.py`），不再用方塊近似。實測三張圖都完美。流程摘要在 `iceworld/PORTING.md`。
+- 2026-12-04 使用者實測：改成網格碰撞之後，鑽出來的蟲子會照地圖碰撞正常尋路。使用者因此要求把地圖放回地面（v3）。貼地的意思是最低的可走地面落在地面上，地形不能填掉低處；各圖的 `lift`：old 0、remake 2.1、dust2 4.5。v3 等使用者實測。
 - 下一步（使用者 2026-12-04）：試移植 GMod 和 s&box 的地圖。
+- 2026-12-04 使用者目標：在移植地圖上做什麼都要跟原生地圖一樣正常。dust2-v2 戰備球在地圖上一直彈（網格碰撞全用 default 材質），v4 改成依 CS2 群組對應 concrete/stone/metal/wood/gravel，實測戰備球正常（降落艙導航網格不吃 default 材質；戰備球要有 hellpod 導航網格才黏得住，見 NOTES）。降落艙能在地圖上自由移動是好的，要保留。測試清單要包含戰備球、降落、射擊等。
+
+- 2026-12-05：dust2 最高畫質（dust2hq）實測鐵絲網透明正常。使用者回報 A 包的布應該是藍色、B 通和 CT 太黑，要求「先修顏色，原解析度室內燈光，地圖能適應遊戲自己的太陽」。做法：色調（baseColorFactor）烘進貼圖（HQ-v2）；CS2 屋頂下的燈和有屋頂地板的補光做成遊戲原生燈 unit（HQ-v3，`scripts/lights.py`）。不搬 CS2 太陽和烘焙光照。兩版待實測。
 
 格式筆記與進度在 `iceworld/NOTES.md`（physics 包裝、Havok tagfile、已認出的雜湊名稱）。
 
 **Why:** 使用者想要能從外部匯入任意地圖做成印模，fy_iceworld 是第一張。
 **How to apply:** 轉出的地圖資源屬工作坊作者，不放進公開 GitHub 庫。
+
+- 2026-12-04 城市印模測試：de_mirage 放進光能族城市「擊落母艦」（#148）的兩個城市大炮印模 c7ce516136b0e10f / 5a54edf794bde5ed（地塊只有 64×64 m），腳本 `iceworld/scripts/build_city_stamp.py`，包 `mods/zz.mirage-city`（不改 9ba626 設定，可跟 TCS 包並存）。印模設定的目標類型是自己的列舉，不是目標表列號。貼圖改帶完整 mip（FULL_MIPS）。待使用者實測。

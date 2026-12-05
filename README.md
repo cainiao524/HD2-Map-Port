@@ -32,7 +32,14 @@
 pip install -r requirements.txt
 python -I scripts/fetch_samples.py
 python -I scripts/build_tcs_iceworld.py dust2
-python -I scripts/package.py dust2 Dust2-v2
+python -I scripts/package.py dust2 Dust2-v4
+```
+
+最高畫質（原解析度貼圖、透明裁切、色調、室內燈；燈要先用 Source2Viewer 匯出地圖的 entities 到 `extracted_dust2/ents/`）：
+
+```
+python -I scripts/build_tcs_iceworld.py dust2hq
+python -I scripts/package.py dust2hq Dust2-HQ-v3
 ```
 
 用到的環境變數：

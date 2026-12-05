@@ -60,7 +60,7 @@ def primitives(path, want=("POSITION", "NORMAL", "TEXCOORD_0")):
                 used, inv = np.unique(idx, return_inverse=True)
                 d = dict(mesh=mesh.get("name", ""), node=n.get("name", ""),
                          material=js["materials"][pr["material"]]["name"] if pr.get("material") is not None else "",
-                         idx=inv.reshape(-1, 3).astype(np.int64))
+                         material_index=pr.get("material"), idx=inv.reshape(-1, 3).astype(np.int64))
                 p = accessor(js, bin_, pr["attributes"]["POSITION"])[used].astype(np.float64)
                 d["pos"] = p @ M[:3, :3].T + M[:3, 3]
                 if "NORMAL" in want and "NORMAL" in pr["attributes"]:

@@ -1,11 +1,11 @@
 ---
 name: hd2-map-port
-description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box next) into HELLDIVERS 2 as the Deactivate TCS (#92) stamp, with the original look, exact triangle-mesh Havok collision, and the objectives and extraction on a platform outside the map. Use when the user wants to bring an external map into HD2, add a map to this pipeline, fix a ported map (collision, crashes, textures, objectives, extraction), or package a map release.
+description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box next) into HELLDIVERS 2 as the Deactivate TCS (#92) stamp, with the original look, exact triangle-mesh Havok collision, and the objectives and extraction on a platform outside the map. Use when the user wants to bring an external map into HD2, add a map to this pipeline, fix a ported map (collision, crashes, textures, colours, lighting, stratagems, objectives, extraction), or package a map release.
 ---
 
 # HD2 地圖移植
 
-把外部遊戲的地圖原樣放進 HELLDIVERS 2（構建 25480438、HellForge 0.5），取代「關閉 TCS」任務（#92）的印模內容。已完成三張 CS2 地圖：fy_iceworld remake、舊版 fy_iceworld、de_dust2，實測外觀、碰撞、任務、撤離都正常。
+把外部遊戲的地圖原樣放進 HELLDIVERS 2（構建 25480438、HellForge 0.5），取代「關閉 TCS」任務（#92）的印模內容。已完成三張 CS2 地圖：fy_iceworld remake、舊版 fy_iceworld、de_dust2，實測外觀、碰撞、任務、撤離都正常。目標是「在移植地圖上做什麼都跟原生地圖一樣正常」：戰備球、降落艙、敵人尋路、射擊都要能用。
 
 先讀 `docs/PORTING.md`（摘要）。查格式或過去的測試結果時讀 `docs/NOTES.md`。
 
@@ -18,6 +18,8 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
   - `.gitignore` 已排除 `extracted*/`、`build/`、`dist/`、`samples/*`、`reference/`。
 - **不放空氣牆**：CS 的 playerclip、grenadeclip、sky 不搬。
 - **地圖本身不改**：不為了連接平台而加坡道或開門，玩家靠重新部署進出地圖。
+- **遊戲的太陽照戶外**：不搬 CS2 的太陽和烘焙光照，室內才補遊戲原生的燈。
+- **降落艙能在地圖上自由移動是好的**，要保留。
 - **遊戲執行時不能覆蓋 mods 裡的檔案**：用背景迴圈等 `helldivers2.exe` 結束再複製。
 - **除非使用者要求，不 commit、不 push。**
 
@@ -37,6 +39,7 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
 
 1. **匯出**（Source 2 地圖）：
    - 外觀：`Source2Viewer-CLI -i <map>.vpk -f maps/<map>/world.vwrld_c --game steam:730/game/csgo --gltf_export_format glb --gltf_export_materials -o extracted_<名稱>/glb`
+   - 燈的實體：`-f maps/<map>/entities/ -d -o extracted_<名稱>/ents`（反編譯成 `default_ents.vents`）。
    - 碰撞：`-f maps/<map>/world_physics.vmdl_c`，輸出到 `extracted_<名稱>/physglb`。
    - 創意工坊的多檔 vpk 要先解開，再重新打成單一 vpk。Source2Viewer 只有從單一 vpk 匯出時才找得到 worldnodes。
    - 單位已是公尺。軸向 glTF (x, y, z) → HD2 (x, −z, y)。
@@ -44,11 +47,14 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
    - 必填：`root`、`map`、`name`、`tag`、`skip`（不搬的碰撞網格）、`skip_visual`。
    - 選填：
      - `skip_blend`：不畫所有 BLEND 材質。
-     - `lift`：抬高高度，預設 10 m。
+     - `lift`：讓最低的可走地面落在印模地面上（預設 0）。舊版 fy_iceworld 0、remake 2.1、dust2 4.5。
      - `tex_max`、`nrm_max`：顏色和法線貼圖的大小上限。
      - `platform_x`：平台中心 x。
      - `platform_rise`：平台頂比地圖主地面高多少。
      - `platform_overlap`：平台伸進地圖南緣多少。
+     - `cutout`：MASK 材質用遊戲的樹葉材質畫成透明裁切（鐵絲網、鐵窗、植物）。
+     - `tint`：把 glTF 的 baseColorFactor（CS2 材質色調）烘進顏色貼圖。
+     - `lights`：放室內燈和補光（`scripts/lights.py`，需要 `extracted_<名稱>/ents/` 的實體資料）。
    - 平台用的材質名加進 `build_tcs_iceworld.PLATFORM_MATERIALS`。
 3. **建置**：`python -I scripts/build_tcs_iceworld.py <名稱>`，產出在 `build/tcs-<名稱>-keeplogic`。
    - 檢查輸出：
@@ -63,7 +69,10 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
    - 地圖包都改同一組 TCS 印模，只能啟用一個；跟 `zz.darkfluid-resources` 也不能同時開。
    - 房主按 F11 開 host-ops-test，選蟲族星球、任務組 6，自定義任務選 #92。
    - 測試清單：
-     - 能進任務、外觀和貼圖正常。
+     - 能進任務、外觀和貼圖正常，顏色對（布料、油漆），鐵絲網透明。
+     - 室內不全黑，戶外跟著遊戲的太陽。
+     - 補給戰備球在地面黏得住；軌道和飛鷹能用。
+     - 降落艙能落在地圖上。
      - 玩家擋得住、門和樓梯走得過。
      - 3 座電池艙和 1 顆蟲卵能完成。
      - 撤離點出現，能撤離。
@@ -75,7 +84,13 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
   - 每個網格形狀最多 2 萬面，每個碰撞 unit 掛 3 個 actor：actor 旗標 1、種類 3、static 範本、過濾 default。
   - 方塊近似（`COLLISION = "boxes"`）會把門吃掉，只留作備用。
 - **碰撞 unit 沉到地底 30 m**：基底 unit 5ae9 是 kill volume，在任務裡會畫出紫色 1 m 方塊。
-- **抬高地圖**：敵人的尋路不認我們的碰撞，地圖貼地時蟲子會穿牆。
+- **貼地**：三角網格碰撞時，鑽出來的蟲子會照地圖碰撞尋路（方塊碰撞時不會，當時才把地圖抬高 10–14 m）。
+- **物理材質**：依 CS2 碰撞群組名對應 concrete、stone、metal、wood、gravel（`remake.HD2_MATERIALS`）。全用 default 時補給戰備球一直彈：
+  - 降落艙投放的戰備（戰備設定 +0x170 位元 0x02）要求落點 0.1 m 內有 hellpod 導航網格；導航網格在載入時由遊戲自己產生，不收 default 材質的碰撞。
+  - 走不上去的屋頂沒有 hellpod 導航網格，補給丟不上去，原版也一樣，軌道和飛鷹不受影響。
+- **貼圖**：完整 mip，檔頭不串流 `44dae7fc 0 ffffffff`。串流檔頭 `92b03b8c 1 3` 配單一 mip 會開機崩潰（`exe+0x5670b4`）。
+- **透明裁切**：遊戲的樹葉母材質 2d75cc65d25ef565，範本 plantationbox_6m_01_foliage 86e404abeb7af428（`iceworld_materials.FOLIAGE_*`）。
+- **燈**：照抄 `content/env_ship/shiplight`（沒有網格的點光源），清掉 +0x10 船的 geometry_group 和 +0x18 材質引用。顏色欄就是亮度，任務燈具約 400～3000。CS2 露天的補光板不搬，交給遊戲的太陽。
 - **外觀拆成多個 unit**（每個 ≤ 120 萬頂點、≤ 64 種材質）：165 MB 的頂點緩衝在 `CreatePlacedResource` 失敗，開機就崩潰（`exe+0x6a9c1d`）。
 - **印模**：
   - 新資源一定要列進印模的 package 清單，否則不會載入。

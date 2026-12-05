@@ -30,8 +30,11 @@ GAP, SLAB = 1.8, 0.3      # head room that splits a cell's surfaces into layers;
 BOX_FLOOR = -2.0        # column boxes reach this far under the stamp's ground
 TEX_MAX = 2048          # colour maps (most are 4K in the map); test 8 had 1024 and looked blurred
 NRM_MAX = 1024          # normal maps
-MAP_LIFT = 10.0         # the whole map stands this high over the stamp's ground: the bugs walk on the game's own
-                        # navigation, which ignores the map's collision (tests 12-15), and cannot climb 10 m
+MAP_LIFT = 0.0          # the map's main floor this high over the stamp's ground. Since the triangle-mesh collision
+                        # (v2) the bugs path on the map's own collision, so the map no longer stands 10-14 m up (the
+                        # box collision of tests 12-15 they walked through). The lift now only keeps the map's
+                        # lowest walkable floor at the ground, so the planet's terrain fills nothing the map has
+                        # under its main floor.
 FLOOR_LIFT = 0.2 + MAP_LIFT   # the map's main floor above the stamp's ground (z 0)
 
 # Per map: where Source2Viewer's export is, the unit's resource name, the tag of its texture/material names, the
@@ -44,8 +47,10 @@ FLOOR_LIFT = 0.2 + MAP_LIFT   # the map's main floor above the stamp's ground (z
 # remake: materials drawn with alpha in CS2 (tree and bush cards, light shafts, a snow decal layer); the Firing Range
 # material has no alpha test, so in test 8 they drew as solid panels.
 MAPS = {
+    # lift 2.1: a shallow trench down the middle and a few pits reach 2.04 m under the main floor (the lowest
+    # upward collision face; the drawn mesh has bits down to 2.7 m, under the ground, unseen).
     "remake": dict(root="extracted_remake", map="fy_iceworld_remake", name="content/iceworld/fy_iceworld_remake",
-                   tag="iceworld_remake", terrain={"physics_group"},
+                   tag="iceworld_remake", terrain={"physics_group"}, lift=2.1,
                    skip={"physics_npcclip_playerclip", "physics_sky"},
                    skip_visual={"tree_deciduous_cards_01", "lightshaft_001", "cedar_branch_01",
                                 "hr_aztec_tree_dead_branches", "urban_trees_branches02_small",
@@ -54,19 +59,21 @@ MAPS = {
     # The map is walled in (4.9 m). The platform stands level with the wall tops, its edge against the south wall's
     # face (the wall is a face, no thickness: an overlap would show as a ledge inside). From the platform the players
     # step onto the map's own ramp in the south wall's middle (x -1..1, 4.7 m at the wall down to 3.4 m, then a drop)
-    # and jump in. No way back up (the user: no ramp; the players redeploy outside).
+    # and jump in. No way back up (the user: no ramp; the players redeploy outside). Lift 0: nothing lies under the
+    # main floor.
     "old": dict(root="extracted", map="fy_iceworld", name="content/iceworld/fy_iceworld", tag="iceworld_old",
                 terrain={"physics_group_brick"}, skip={"physics_npcclip_playerclip", "physics_sky"},
-                skip_visual=set(), platform_rise=4.9, platform_overlap=-0.05),
+                skip_visual=set(), lift=0.0, platform_rise=4.9, platform_overlap=-0.05),
     # CS2 maps/de_dust2.vpk. Collision: every group (concrete, wood, metal, ...) as layered columns. The playable
     # part is walled in; the flat ground round it (z -0.8, the main floor) reaches the map's south edge at x -32..5.
     # From the T spawn a road (x -26..-19) runs south to that ground, closed by a wall 1 m thick, 2.9 m high at
-    # y -12..-11; the map stays as it is (the user: no changes; the players redeploy into the map). The lowest place
-    # the players reach is 3.8 m under the main floor: lift 14.
+    # y -12..-11; the map stays as it is (the user: no changes; the players redeploy into the map). The middle (mid and
+    # the lower tunnels) lies 2-4.5 m under the main floor, the lowest drawn floor 4.66 m under it: lift 4.5 puts that
+    # floor at the ground (the collision's lowest faces, 7.3 m under, are undrawn leftovers under the map).
     # Not drawn: the BLEND materials (decals, signs, dust, light shafts) and the alpha-cut plants, cards, bars and
     # wire (no HD2 cutout material yet; solid they would wall off windows and fences).
     "dust2": dict(root="extracted_dust2", map="de_dust2", name="content/cs2/de_dust2", tag="cs2_de_dust2",
-                  terrain="all", lift=14.0, tex_max=1024, nrm_max=512,
+                  terrain="all", lift=4.5, tex_max=1024, nrm_max=512,
                   skip={"physics_npcclip_playerclip", "physics_npcclip_playerclip_Wood", "physics_sky",
                         "physics_csgo_grenadeclip"},
                   skip_blend=True,
@@ -77,7 +84,34 @@ MAPS = {
                                "palm_frond_01", "sagebrush_01", "satellite_dish_card", "sumac_01", "weeds_cressa_01",
                                "zebra_grass_01", "black_simple"},
                   platform_x=-13.5),
+    # CS2 maps/de_mirage.vpk, in the Illuminate city "Take Down Overship" cannon stamps (build_city_stamp.py), not the
+    # TCS stamps. Collision: every group but the clips (playerclip, grenadeclip, the playerclip ladder, sky); the
+    # wooden ladder itself stays (drawn, a flat face). The physics bounds are 150 x 152 m (the city lot is 64 x 64).
+    # Lift: the main floor (most common column top) is 4.5 m over the lowest collision; the lowest drawn floor is a
+    # 10 x 12 m yard in the south-west (x -57..-48, y -55..-43 in stamp coordinates), 4.5 m under the main floor, the
+    # rest of the low ground (the B side street, -1.5..-1) 3 m higher. Lift 4.35 puts that yard at z 0.05.
+    # cannon_at: where the stamp's cannon group goes, in stamp coordinates (map centred): the flat out-of-bounds yard in
+    # the south-east corner (x 43..75, y -76..-33, open sky, under one CS playerclip box, level with the main floor).
+    # Not drawn: BLEND (decals, glass, posters) and the alpha-cut plants, trees, fences, rails, gate bars, ladder rungs
+    # and the wall-hole cutout (no HD2 cutout material yet).
+    "mirage": dict(root="extracted_mirage", map="de_mirage", name="content/cs2/de_mirage", tag="cs2_de_mirage",
+                   terrain="all", lift=4.35, tex_max=1024, nrm_max=512,
+                   skip={"physics_npcclip_playerclip", "physics_sky", "physics_csgo_grenadeclip",
+                         "physics_ladder_npcclip_playerclip_ladder"},
+                   skip_blend=True,
+                   skip_visual={"claypot_plants01", "fence001", "flower_a", "flower_b", "flower_barrel", "flower_c",
+                                "flower_d", "gate_door01a", "mall_trees_branches01", "mall_trees_branches03",
+                                "metalrail011a", "rungs", "urban_trees_branches02_mip0", "urban_trees_branches03",
+                                "urban_trees_branches03_medium_animated", "urban_trees_branches03_small",
+                                "wall_hole_diffuse"},
+                   stamp="city", cannon_at=(59.0, -50.0)),
 }
+# dust2 with every drawn texture at its own resolution (the user's highest-quality test, 2026-12-04): CS2's maps are at
+# most 2048 (colour 212 textures, normals 149; about 0.9 GB of BC3 with mips against 0.3 GB at 1024/512).
+MAPS["dust2hq"] = dict(MAPS["dust2"], tex_max=8192, nrm_max=8192, cutout=True, tint=True, skip_visual={"black_simple"},
+                       lights=True)
+# cutout: the glTF MASK materials (chain-link wire, window and door bars, plants, cards) are drawn alpha-cut with
+# the foliage material (iceworld_materials.FOLIAGE_*), so skip_visual keeps only black_simple; BLEND stays out.
 MAP = None
 
 
@@ -105,9 +139,14 @@ def configure(key):
     PLATFORM_OVERLAP = c.get("platform_overlap", 1.0)    # how far the platform reaches in under the map's south edge
     PLATFORM_X = c.get("platform_x")
     RAMPS = c.get("ramps", [])
-    MAP_LIFT = c.get("lift", 10.0)
+    MAP_LIFT = c.get("lift", 0.0)
     FLOOR_LIFT = 0.2 + MAP_LIFT
     TEX_MAX, NRM_MAX = c.get("tex_max", 2048), c.get("nrm_max", 1024)
+    global CUTOUT, TINT
+    CUTOUT = c.get("cutout", False)
+    TINT = c.get("tint", False)
+    global LIGHTS
+    LIGHTS = c.get("lights", False)    # lights.py: CS2's indoor lights and fill lights under roofs, as HD2 light units
     _cache.clear()
 
 
@@ -328,10 +367,11 @@ def collision_meshes():
     frame()
     ps = [p for p in _cache["phys"] if p["mesh"] not in SKIP]
     T = np.concatenate([to_hd2(p["pos"])[p["idx"]] for p in ps])
+    M = np.concatenate([np.full(len(p["idx"]), hd2_material(p["mesh"]), dtype=object) for p in ps])
     e = np.stack([np.linalg.norm(T[:, (k + 1) % 3] - T[:, k], axis=1) for k in range(3)], axis=1)
     area = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2
     keep = (e.min(1) > 1e-3) & (area > 1e-6)
-    T = T[keep]
+    T, M = T[keep], M[keep]
     cen = T.mean(1)
     pieces_ = []
 
@@ -341,11 +381,30 @@ def collision_meshes():
         c = cen[ix]; ax = int(np.argmax(c.max(0) - c.min(0)))
         o = ix[np.argsort(c[:, ax], kind="stable")]; m = len(o) // 2
         split(o[:m]); split(o[m:])
-    split(np.arange(len(T)))
-    out = [pw.MeshShape(T[ix], material="default", name=f"{NAME}/mesh{k}") for k, ix in enumerate(pieces_)]
+    counts = {}
+    for mat in sorted(set(M)):
+        ix = np.nonzero(M == mat)[0]
+        counts[mat] = len(ix)
+        before = len(pieces_)
+        split(ix)
+        pieces_[before:] = [(mat, p) for p in pieces_[before:]]
+    out = [pw.MeshShape(T[ix], material=mat, name=f"{NAME}/mesh{k}") for k, (mat, ix) in enumerate(pieces_)]
     print(f"  collision: {len(ps)} meshes, {len(T)} triangles ({int((~keep).sum())} degenerate dropped) -> "
-          f"{len(out)} mesh shapes")
+          f"{len(out)} mesh shapes; materials {counts}")
     return out
+
+
+# CS2 physics group -> HD2 physics material. 0.2 (dust2-v2) used "default" everywhere and stratagem beacons bounced
+# off the whole map (on the game's own ground they stuck); the game's static meshes use metal, stone, concrete, gravel
+# and wood (survey of the static mesh actors), so the map gets those, by the CS2 group's own surface name.
+HD2_MATERIALS = (("wood", "wood"), ("metal", "metal"), ("chainlink", "metal"), ("rubber", "metal"),
+                 ("computer", "metal"), ("rock", "stone"), ("brick", "stone"), ("pottery", "stone"),
+                 ("tile", "stone"), ("dirt", "gravel"), ("sand", "gravel"), ("concrete", "concrete"))
+
+
+def hd2_material(group):
+    g = group.lower()
+    return next((m for key, m in HD2_MATERIALS if key in g), "concrete")
 
 
 def colour_maps(js):
@@ -370,6 +429,36 @@ def normal_maps(js):
     return out
 
 
+def tint_of(m):
+    """The glTF material slot's baseColorFactor RGB (linear) when TINT and it is not white, else None. Source2Viewer
+    puts CS2's colour tint there (g_vColorTint, the prop's own tint, TextureColor): 478 of dust2's 713 slots, e.g. the
+    A-site crate tarps (dust_shipping_crate_tarp_02 in 6 colours). Dust2-HQ-v1 left them out: the tarps came out grey."""
+    if not TINT:
+        return None
+    f = (m.get("pbrMetallicRoughness", {}).get("baseColorFactor") or [1, 1, 1, 1])[:3]
+    f = tuple(round(float(c), 3) for c in f)
+    return None if all(abs(c - 1) < 1e-3 for c in f) else f
+
+
+def mat_key(m):
+    t = tint_of(m)
+    return m["name"] if t is None else m["name"] + "#" + "".join(f"{round(c * 255):02x}" for c in t)
+
+
+def tinted(png, tint):
+    """An RGBA image of png with its colour multiplied by tint in linear light (glTF baseColorFactor)."""
+    from PIL import Image
+    im = (png if isinstance(png, Image.Image) else Image.open(png)).convert("RGBA")
+    if tint is None:
+        return im
+    a = np.asarray(im).astype(np.float32) / 255
+    rgb = a[..., :3]
+    lin = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4) * np.array(tint, np.float32)
+    srgb = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(np.clip(lin, 0, 1), 1 / 2.4) - 0.055)
+    a[..., :3] = srgb
+    return Image.fromarray(np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8), "RGBA")
+
+
 def materials(game, fr):
     """Like iceworld_materials.resources, for the remake's materials (colour maps at most TEX_MAX)."""
     js, _ = glb_np.load(WORLD)
@@ -383,13 +472,20 @@ def materials(game, fr):
         n = f"{p_tex[slot]:016x}"
         res.append((T, n, *(game.read(T, n, p) or b"" for p in range(3))))
     old_max, imat.MAX_SIZE = imat.MAX_SIZE, TEX_MAX
-    mats = {}
+    mats, cutout_res = {}, []
     try:
         cmap = colour_maps(js)
         nmap = normal_maps(js)
+        normals = {}   # name -> normal texture hash (shared by every tint of a material)
         for m in js["materials"]:
-            name = m["name"]
-            if name in mats or name in SKIP_VISUAL:   # a name can fill several material slots (dust2: 713, 275 names)
+            name, key, tint = m["name"], mat_key(m), tint_of(m)
+            if key in mats or name in SKIP_VISUAL:   # a key can fill several material slots (dust2: 713 slots)
+                continue
+            if CUTOUT and m.get("alphaMode") == "MASK":
+                if not cutout_res:
+                    cutout_res.append((M, imat.FOLIAGE_MASTER, *(game.read(M, imat.FOLIAGE_MASTER, p) or b"" for p in range(3))))
+                    res.append(cutout_res[0])
+                mats[key] = cutout_material(game, fr_tex, m, cmap.get(name), nmap.get(name), res, key=key, tint=tint)
                 continue
             mat = bytearray(fr_mat)
             for slot in imat.SLOTS_DEFAULT:
@@ -397,30 +493,77 @@ def materials(game, fr):
             if name in SKIP_VISUAL:
                 continue
             if name in cmap and os.path.isfile(os.path.join(TEXDIR, cmap[name])):
-                th = hd.h64(f"content/{TAG}/textures/{name}")
-                head, blocks, size = imat.texture(os.path.join(TEXDIR, cmap[name]), fr_tex)
+                th = hd.h64(f"content/{TAG}/textures/{key}")
+                src = os.path.join(TEXDIR, cmap[name])
+                head, blocks, size = imat.texture(tinted(src, tint) if tint else src, fr_tex)
                 res.append((T, th, head, b"", blocks))
                 struct.pack_into("<Q", mat, 0x88 + 4 * ns + 8 * imat.SLOT_COLOUR, int(th, 16))
-                note = f"{size[0]}x{size[1]}"
+                note = f"{size[0]}x{size[1]}" + (f", tint {tint}" if tint else "")
             else:
                 struct.pack_into("<Q", mat, 0x88 + 4 * ns + 8 * imat.SLOT_COLOUR, p_tex[imat.SLOT_COLOUR])
                 note = "no colour map (parent default)"
             nf = nmap.get(name)
             if nf and "normal" in nf and not nf.startswith("default_normal") and os.path.isfile(os.path.join(TEXDIR, nf)):
                 nh = hd.h64(f"content/{TAG}/normals/{name}")
-                imat.MAX_SIZE = NRM_MAX
-                head, blocks, size = imat.texture(os.path.join(TEXDIR, nf), fr_tex, normal=True)
-                imat.MAX_SIZE = TEX_MAX
-                res.append((T, nh, head, b"", blocks))
+                if name not in normals:
+                    imat.MAX_SIZE = NRM_MAX
+                    head, blocks, size = imat.texture(os.path.join(TEXDIR, nf), fr_tex, normal=True)
+                    imat.MAX_SIZE = TEX_MAX
+                    res.append((T, nh, head, b"", blocks))
+                    normals[name] = size
+                size = normals[name]
                 struct.pack_into("<Q", mat, 0x88 + 4 * ns + 8 * imat.SLOT_NORMAL, int(nh, 16))
                 note += f", normal {size[0]}x{size[1]}"
-            mh = hd.h64(f"content/{TAG}/materials/{name}")
+            mh = hd.h64(f"content/{TAG}/materials/{key}")
             res.append((M, mh, bytes(mat), b"", b""))
-            mats[name] = int(mh, 16)
-            print(f"  material {name}: {note}")
+            mats[key] = int(mh, 16)
+            print(f"  material {key}: {note}")
     finally:
         imat.MAX_SIZE = old_max
     return mats, res
+
+
+def cutout_material(game, fr_tex, m, colour, normal, res, key=None, tint=None):
+    """An alpha-cut material for a glTF MASK material: a copy of the game's foliage material (FOLIAGE_TEMPLATE) with
+    our three textures. The CS2 colour map's alpha, cut at the material's alphaCutoff (glTF default 0.5), becomes a
+    0/255 mask in both the colour (Tex0) and the data map (Tex2), so the result does not hang on the template's own
+    OpacityThreshold. Returns the material hash."""
+    from PIL import Image
+    T, M = hd.TYPE["texture"], hd.TYPE["material"]
+    name = key or m["name"]
+    tpl = bytearray(game.read(M, imat.FOLIAGE_TEMPLATE, 0))
+    ns = struct.unpack_from("<I", tpl, 0x40)[0]
+    assert ns == 3 and struct.unpack_from("<Q", tpl, 0x18)[0] == int(imat.FOLIAGE_MASTER, 16), "foliage template changed"
+    at = 0x88 + 4 * ns
+    cut = int(round(255 * m.get("alphaCutoff", 0.5)))
+    src = Image.open(os.path.join(TEXDIR, colour)).convert("RGBA") if colour else Image.new("RGBA", (4, 4), (128, 128, 128, 255))
+    mask = src.getchannel("A").point(lambda a: 255 if a >= cut else 0)
+    r, g, b, _ = tinted(src, tint).split()
+    col = Image.merge("RGBA", (r, g, b, mask))
+    data = Image.merge("RGBA", (Image.new("L", src.size, 255), Image.new("L", src.size, 200), Image.new("L", src.size, 255), mask))
+    th = hd.h64(f"content/{TAG}/cutout/{name}/colour")
+    head, blocks, size = imat.texture(col, fr_tex, dxgi=imat.DXGI_BC3_UNORM)
+    res.append((T, th, head, b"", blocks))
+    dh = hd.h64(f"content/{TAG}/cutout/{name}/data")
+    head, blocks, _ = imat.texture(data, fr_tex, dxgi=imat.DXGI_BC3_UNORM)
+    res.append((T, dh, head, b"", blocks))
+    nh = hd.h64(f"content/{TAG}/cutout/{name}/normal")
+    if normal and "normal" in normal and not normal.startswith("default_normal") and os.path.isfile(os.path.join(TEXDIR, normal)):
+        old, imat.MAX_SIZE = imat.MAX_SIZE, NRM_MAX
+        head, blocks, _ = imat.texture(os.path.join(TEXDIR, normal), fr_tex, normal=True)
+        imat.MAX_SIZE = old
+        note = "normal map"
+    else:
+        head, blocks, _ = imat.texture(Image.new("RGBA", (4, 4), (128, 128, 255, 255)), fr_tex, normal=True)
+        note = "flat normal"
+    res.append((T, nh, head, b"", blocks))
+    struct.pack_into("<Q", tpl, at + 8 * imat.FOLIAGE_SLOT_DATA, int(dh, 16))
+    struct.pack_into("<Q", tpl, at + 8 * imat.FOLIAGE_SLOT_COLOUR, int(th, 16))
+    struct.pack_into("<Q", tpl, at + 8 * imat.FOLIAGE_SLOT_NORMAL, int(nh, 16))
+    mh = hd.h64(f"content/{TAG}/cutout/{name}")
+    res.append((M, mh, bytes(tpl), b"", b""))
+    print(f"  material {name}: alpha-cut (foliage), {size[0]}x{size[1]}, cut {cut}, {note}")
+    return int(mh, 16)
 
 
 VIS_MAX_VERTS = 1_200_000   # per visual unit (48 MB of vertices): dust2 in one unit (4.1 M vertices, a 165 MB
@@ -434,8 +577,11 @@ def visual_units(base, mats):
     under 65536 vertices, so u16 indices), each unit's material list = the materials it uses, in the Firing Range
     vertex layout. Big maps are split (primitives sorted by material) into units of at most VIS_MAX_VERTS vertices
     and VIS_MAX_MATERIALS materials; the first keeps NAME, the others are NAME_part<k>."""
-    _, prims = glb_np.primitives(WORLD)
+    js, prims = glb_np.primitives(WORLD)
     prims = [p for p in prims if p["material"] not in SKIP_VISUAL]
+    for p in prims:   # group by the material slot's key (name, plus its colour tint when TINT)
+        if p.get("material_index") is not None:
+            p["material"] = mat_key(js["materials"][p["material_index"]])
     if sum(len(p["pos"]) for p in prims) > VIS_MAX_VERTS or len({p["material"] for p in prims}) > VIS_MAX_MATERIALS:
         prims.sort(key=lambda p: p["material"])
     chunks, cur, nv, ms = [], [], 0, set()
