@@ -85,7 +85,7 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
    - 圓要蓋住地圖、平台和外圍 15 m 左右。dust2 的範例是 `docs/tcs_area_dust2.txt`（35 個 40 m 圓，圓心限制在目標範圍內，用貪婪法選）。
    - 不要改地點項目的半徑（+0xD8），改大會讓 SpreadLocations 失敗、地圖一直重新產生。
    - 連線時所有玩家要用同一份 mod 和 `tcs_area.txt`。
-   - 這個改動在暗流體的 mod 原始碼裡（HD2-DarkFluid-Port 庫），不在這個庫。
+   - 這個改動在暗流體的 mod 原始碼裡（HD2-DarkFluid-Port 庫 1.3.1，commit 2f2030e），不在這個庫。
 
 ## 城市印模（大地圖）
 

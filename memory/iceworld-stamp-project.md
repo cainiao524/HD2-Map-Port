@@ -50,7 +50,7 @@ metadata:
 - 2026-12-05 後續：v4 補光格子讓隧道亮了，但使用者要「原樣移植 CS 燈泡的照明」，不要平均補光，所以 v5 只放 CS2 自己的燈。同時發現母材質顏色槽是 BaseColorMetalMap（A = 金屬度），我們沿用 CS2 alpha（多為 255），整張地圖都被畫成金屬；v5 改填 CS2 金屬度和粗糙度（`metal=True`）。其他已發佈地圖也有同樣問題，要重建。
 
 - 2026-12-05 結論：使用者說 v5（只用 CS2 燈＋金屬修正）室外太黑，「上一版已經夠用，先暫停調燈光」。程式設定已改回 HQ-v4（CS2 燈 ×3、天空遮蔽補光），`metal=True` 留著但不用。
-- 2026-12-05 TCS 印模佔地放大：`local.darkfluid-port` 1.3.1 讀 mod 資料夾的 `tcs_area.txt`（`circle x y r`），兩個 TCS 印模改用這些圓；dust2 用 `iceworld/tcs_area_dust2.txt`（35 個 40 m 圓）。使用者實測地形整平。這改動只在本機 darkfluid 原始碼和已安裝的 mod，還沒推 HD2-DarkFluid-Port。
+- 2026-12-05 TCS 印模佔地放大：`local.darkfluid-port` 1.3.1 讀 mod 資料夾的 `tcs_area.txt`（`circle x y r`），兩個 TCS 印模改用這些圓；dust2 用 `iceworld/tcs_area_dust2.txt`（35 個 40 m 圓）。使用者實測地形整平。已推 HD2-DarkFluid-Port（2f2030e）。
 
 格式筆記與進度在 `iceworld/NOTES.md`（physics 包裝、Havok tagfile、已認出的雜湊名稱）。
 
