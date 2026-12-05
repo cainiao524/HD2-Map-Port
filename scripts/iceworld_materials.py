@@ -49,11 +49,13 @@ def pow2(n):
     return p
 
 
-def texture(png, header_from, normal=False, dxgi=None):
-    """normal: a tangent-space normal map, BC3 linear, alpha 151 like the parent's default (128, 128, 255, 151).
-    png may also be a PIL image; dxgi overrides the DXGI format written in the header (the pixels are BC3 either way)."""
+def texture(png, header_from, normal=False, dxgi=None, keep_alpha=False):
+    """normal: a tangent-space normal map, BC3 linear, alpha 151 like the parent's default (128, 128, 255, 151), or
+    the map's own alpha with keep_alpha (the parent's slot is NormalXyAoRoughMap: A is roughness, as CS2 keeps it in
+    its normal maps' alpha). png may also be a PIL image; dxgi overrides the DXGI format written in the header (the
+    pixels are BC3 either way)."""
     im = (png if isinstance(png, Image.Image) else Image.open(png)).convert("RGBA")
-    if normal:
+    if normal and not keep_alpha:
         r, g, b, _ = im.split()
         im = Image.merge("RGBA", (r, g, b, Image.new("L", im.size, 151)))
     w, h = min(MAX_SIZE, pow2(im.width)), min(MAX_SIZE, pow2(im.height))

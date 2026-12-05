@@ -34,16 +34,27 @@ import remake
 
 TEMPLATE = "content/env_ship/shiplight"
 INCH = 0.0254
-CS2_SCALE = 1.0        # x lumens / pi
+CS2_SCALE = 3.0        # x lumens / pi (v3 1.0: too dark). v5 tried 2.0 with no fill and metal=True: too dark
+                       # outdoors, the user went back to v4 (these settings)
 RANGE_MAX = 25.0
+REACH = 2.5            # a CS2 light's range is at least this x its height over the floor under it, and RANGE_MIN
+RANGE_MIN = 8.0        # (v3: the lower tunnel's lamps, 5 m up with CS2 range 5.2 m, lit only the tunnel's top half)
 ROOF_MAX = 15.0        # a CS2 light counts as indoor if a collision face lies within this above it
-FILL = True
-FILL_STEP = 5.0        # one fill light per covered cell of this size (m)
-FILL_GAP = 8.0         # covered: a ceiling 2..FILL_GAP m over the floor (12 took in a sealed 12 m hall east of CT)
-FILL_HEIGHT = 2.4      # over the floor (at most 70 % of the way to the ceiling)
+FILL = True            # v5 tried CS2's lamps alone (the user had asked for CS2's own bulbs); v4 kept
+FILL_STEP = 4.0        # one fill light per covered cell of this size (m)
+FILL_CLEAR = 2.0       # a floor: an up-facing face with nothing for this much over it
+FILL_COVER = 20.0      # covered: the first face over the floor faces down and is at most this far up. v3 took
+                       # 2..8 m and missed most of the tunnels: their inner ceilings have no collision, the first face
+                       # over the stairs is the roof's underside 10 m up. Taking any face (up-facing too) put 257 lights
+                       # inside building masses (open at the bottom) on the main floor.
+SKY_DIRS = 16          # indoor test: rays up at SKY_ELEVATION in this many directions from 1.5 m over the floor;
+SKY_ELEVATION = 30.0   # the floor counts as indoor if at least SKY_BLOCKED of them run into the map within SKY_RANGE.
+SKY_BLOCKED = 0.75     # v3 (a face over the floor was enough) lit the open under arches, the catwalk and awnings:
+SKY_RANGE = 30.0       # the user saw many small lights outdoors
+FILL_HEIGHT = 2.4      # over the floor (at most 60 % of the way to the first face over it)
 FILL_COLOUR = (1.0, 0.80, 0.58)   # linear; sunlit sand bounce
-FILL_CD = 80.0
-FILL_RANGE = 8.0
+FILL_CD = 200.0        # v3: 80, too dark
+FILL_RANGE = 9.0
 FLAGS = 0x60
 
 
@@ -119,6 +130,26 @@ class Columns:
         return list(zip(z[o].tolist(), s[o].tolist()))
 
 
+def sky_blocked(col, p):
+    """The share of SKY_DIRS rays from p (up at SKY_ELEVATION) that run into the map. A ray point is inside the map's
+    mass when the first face over it in its column faces up (a solid's top with nothing closing it under the point;
+    walls have no faces a vertical line can cross); it is out when nothing is over it."""
+    e = math.radians(SKY_ELEVATION)
+    blocked = 0
+    for k in range(SKY_DIRS):
+        a = 2 * math.pi * k / SKY_DIRS
+        d = (math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))
+        for t in np.arange(0.5, SKY_RANGE, 0.5):
+            q = (p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t)
+            over = [s for z, s in col.hits(q[0], q[1]) if z > q[2]]
+            if not over:
+                break
+            if over[0] > 0:
+                blocked += 1
+                break
+    return blocked / SKY_DIRS
+
+
 def fill_points(col):
     x0, x1, y0, y1 = remake.footprint()
     pts = []
@@ -126,8 +157,8 @@ def fill_points(col):
         for y in np.arange(y0 + FILL_STEP / 2, y1, FILL_STEP):
             h = col.hits(x, y)
             for (zf, sf), (zc, sc) in zip(h, h[1:]):
-                if sf > 0 and sc < 0 and 2.0 <= zc - zf <= FILL_GAP:
-                    pts.append((float(x), float(y), zf + min(FILL_HEIGHT, 0.7 * (zc - zf))))
+                if sf > 0 and sc < 0 and FILL_CLEAR <= zc - zf <= FILL_COVER                         and sky_blocked(col, (x, y, zf + 1.5)) >= SKY_BLOCKED:
+                    pts.append((float(x), float(y), zf + min(FILL_HEIGHT, 0.6 * (zc - zf))))
     return pts
 
 
@@ -160,13 +191,15 @@ def lights(game, ents):
             print(f"  light {L['cls']} at {p.round(1)}: open sky, left out ({L['lumens']:.0f} lm)")
             continue
         rgb = srgb_to_linear(L["colour"]) * L["lumens"] / math.pi * CS2_SCALE
-        rng = min(max(L["range"], 2.0), RANGE_MAX)
+        below = [z for z, s in col.hits(p[0], p[1]) if s > 0 and z < p[2] - 0.3]
+        height = p[2] - below[-1] if below else 3.0
+        rng = min(max(L["range"], REACH * height, RANGE_MIN), RANGE_MAX)
         name = f"content/{remake.TAG}/lights/cs2_{k}"
         h = int(hd.h64(name), 16)
         res.append((U, f"{h:016x}", light_unit(template, rgb, rng), b"", b""))
         place.append((h, tuple(float(v) for v in p)))
         kept += 1
-        print(f"  light {L['cls']} at {p.round(1)}: colour {rgb.round(1)}, range {rng:.1f} m")
+        print(f"  light {L['cls']} at {p.round(1)}, {height:.1f} m over the floor: colour {rgb.round(1)}, range {rng:.1f} m")
     nf = 0
     if FILL:
         pts = fill_points(col)

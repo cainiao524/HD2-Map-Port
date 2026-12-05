@@ -1,6 +1,6 @@
 # CS2 地圖移植到 HELLDIVERS 2：摘要
 
-2026-12-05 狀態：fy_iceworld remake、舊版 fy_iceworld、de_dust2 三張都完成，實測沒有問題。外觀、貼圖、碰撞都跟 CS2 一致，任務能完成也能撤離。dust2 的戰備球（v4 起）、鐵絲網透明（HQ-v1）實測正常；HQ-v2（色調）、HQ-v3（室內燈）待測。
+2026-12-05 狀態：fy_iceworld remake、舊版 fy_iceworld、de_dust2 三張都完成，實測沒有問題。外觀、貼圖、碰撞都跟 CS2 一致，任務能完成也能撤離。dust2 的戰備球（v4 起）、鐵絲網透明（HQ-v1）、色調（HQ-v2 起）、室內燈（HQ-v4）實測正常。TCS 印模的佔地放大到蓋住整張 dust2，實測地形整平。
 
 細節、格式筆記和每一版的測試紀錄在 [NOTES.md](NOTES.md)，這份只整理結論。
 
@@ -11,7 +11,7 @@
 | fy_iceworld remake | 創意工坊 3232823461 | 249 萬面、45 種材質，2 個 unit | 208 萬面 → 128 個網格形狀、43 個 unit | `zz.iceworld-remake-tcs` | `dist/IceWorld-Remake-v3.zip` |
 | fy_iceworld（舊版） | CS2 的 maps/fy_iceworld.vpk | 9170 面、8 種材質 | 484 面 → 1 個網格形狀 | `zz.iceworld-vanilla-tcs` | `dist/IceWorld-Original-v3.zip` |
 | de_dust2 | CS2 的 maps/de_dust2.vpk | 432 萬面、238 種材質，5 個 unit | 42 萬面 → 32 個網格形狀、11 個 unit | `zz.dust2-tcs` | `dist/Dust2-v4.zip` |
-| de_dust2 最高畫質 | 同上，貼圖原解析度、透明裁切、色調、室內燈 | 11 個 unit，GPU 約 2 GB | 同上 | `zz.dust2-tcs` | `dist/Dust2-HQ-v3.zip` |
+| de_dust2 最高畫質 | 同上，貼圖原解析度、透明裁切、色調、室內燈 | 11 個 unit，GPU 約 2 GB | 同上 | `zz.dust2-tcs` | `dist/Dust2-HQ-v4.zip` |
 | de_mirage（城市印模，地塊 220 m 實測成功） | CS2 的 maps/de_mirage.vpk | 見下方「城市印模」 | 12.3 萬面 → 12 個網格形狀 | `zz.mirage-city` | `dist/Mirage-City-v1.zip` |
 
 - 每個發佈包都有三樣東西：
@@ -55,10 +55,16 @@
 
 6. **燈光**（`scripts/lights.py`，`lights=True`）：
    - 遊戲自己的太陽和天空照戶外，不搬 CS2 的太陽，也不搬烘焙光照，地圖會跟著遊戲的時間變化。
-   - CS2 室內大多靠光照貼圖的反彈光。改用遊戲原生的燈 unit（照抄 `content/env_ship/shiplight`，清掉船的引用）放在印模裡：
-     - CS2 的燈實體裡在屋頂下的那些，照位置、顏色、亮度、範圍搬過來。
-     - 有屋頂的地板每 5 m 一盞暖色補光，取代反彈光。補光不跟時間變化。
+   - CS2 室內大多靠光照貼圖的反彈光；編譯後的實體資料只剩 30 盞燈（純烘焙的燈被刪了）。改用遊戲原生的燈 unit（照抄 `content/env_ship/shiplight`，清掉船的引用）放在印模裡：
+     - CS2 的燈實體裡在屋頂下的那些（dust2 19 盞），照位置、顏色搬過來；亮度 = 流明 / π × 3，範圍至少照得到正下方的地板（離地高度 × 2.5，最少 8 m）。只照 CS2 的範圍時，隧道吊燈只亮上半部。
+     - 補光取代反彈光：每 4 m 一格，地板上方 20 m 內第一個面朝下，而且往 16 個方向、30° 仰角看有 75% 被地圖擋住，才放一盞暖色燈（dust2 104 盞）。只看「上方有東西」會在拱門、天橋底下放燈，室外到處是小光源。補光不跟時間變化。
    - 燈的座標：glTF (x, y, z) = CS2 (y, z, x) × 0.0254。
+   - 已知問題（還沒採用）：母材質的顏色槽是 BaseColorMetalMap，alpha 是金屬度；我們沿用 CS2 顏色貼圖的 alpha（多為 255），地圖被畫成金屬。`metal=True` 改填 CS2 的金屬度和粗糙度，但 HQ-v5 實測室外變得太黑，先維持 v4。
+7. **放大印模佔地**（TCS，2026-12-05 實測成功）：
+   - TCS 印模的佔地是一組圓（地形整平、外圍道具讓開的範圍），由 `local.darkfluid-port` 在載入時用 2024 年的圓建立，完全平坦只有約 140 m 見方。
+   - `local.darkfluid-port` 1.3.1：mod 資料夾有 `tcs_area.txt`（每行 `circle x y r`，印模座標）就改用這些圓，兩個 TCS 印模共用。刪掉檔案恢復原狀。
+   - dust2 用 `tcs_area_dust2.txt`：35 個 40 m 圓，蓋住地圖、平台和外圍 15 m。地點項目的半徑不動（改大會讓 SpreadLocations 失敗）。
+   - 連線時所有玩家都要用同一份 mod 和 `tcs_area.txt`。
 
 ## 城市印模（2026-12-04 起，2026-12-05 實測成功）
 
@@ -82,10 +88,11 @@
 
 ## 新增一張地圖
 
-1. 用 Source2Viewer 匯出到 `extracted_<名稱>/glb` 和 `extracted_<名稱>/physglb`。
+1. 用 Source2Viewer 匯出到 `extracted_<名稱>/glb` 和 `extracted_<名稱>/physglb`；要燈的話再匯出實體資料到 `extracted_<名稱>/ents`。
 2. 在 `scripts/remake.py` 的 `MAPS` 加一筆設定：
    - 必填：資料夾、unit 名稱、貼圖前綴（tag）、不搬的碰撞網格、不畫的材質。
-   - 視需要：抬高高度（讓最低的可走地面貼地）、貼圖上限、平台位置。
+   - 視需要：抬高高度（讓最低的可走地面貼地）、貼圖上限、平台位置、`cutout`、`tint`、`lights`。
+   - 地圖比 140 m 大時，照 `tcs_area_dust2.txt` 的做法產生一份圓，放進 `local.darkfluid-port` 的資料夾。
 3. 在 `scripts/package.py` 的 `MAPS` 和 `PACKS` 各加一筆：標題、說明、地圖包資料夾名。
 4. 建置：`python -I build_tcs_iceworld.py <名稱>`，產出在 `build/tcs-<名稱>-keeplogic`。
 5. 打包：`python -I package.py <名稱> <發佈名>`，產出在 `dist/`。
@@ -107,6 +114,9 @@
 | 鐵絲網、鐵窗不見或是實心 | 靶場材質沒有透明裁切 | 用樹葉材質 2d75cc65（`cutout=True`） |
 | 布料、物件顏色不對（灰色） | 沒套 baseColorFactor | 色調烘進貼圖（`tint=True`） |
 | 室內全黑 | CS2 室內靠烘焙光照 | 遊戲原生燈 unit（`lights=True`） |
+| 吊燈只照亮隧道上半部 | 照抄 CS2 的燈範圍，光到不了地板 | 範圍至少是離地高度 × 2.5 |
+| 室外很多小光源 | 補光只看「上方有東西」，拱門、天橋底下也放 | 天空遮蔽判斷（16 方向 30°，75%） |
+| 地圖外圍的樹、坡伸進地圖 | 印模佔地（TCS 的圓、城市的矩形）比地圖小 | TCS：`tcs_area.txt`；城市：`local.city-stamp-lot` |
 | 開機崩潰（exe+0x5670b4） | 串流檔頭 `92b03b8c 1 3` 配單一 mip | 不串流檔頭加完整 mip |
 
 ## 檔案
@@ -119,5 +129,6 @@
 | `scripts/cms.py`、`scripts/cms_decode.py` | 三角網格碰撞的編碼器、解碼器 |
 | `scripts/physics_writer.py`、`scripts/havok_tag.py` | physics 資源包裝、Havok tagfile |
 | `scripts/lights.py` | 室內燈和補光的燈 unit 與擺放 |
+| `docs/tcs_area_dust2.txt`（本機 `iceworld/tcs_area_dust2.txt`） | dust2 用的 TCS 印模佔地圓（放進 `local.darkfluid-port` 資料夾改名 `tcs_area.txt`） |
 | `scripts/package.py` | 打包發佈資料夾和 zip |
 | `samples/7d0c4ee7abd87998.physics` | 網格碰撞的範本（遊戲原檔） |

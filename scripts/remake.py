@@ -109,7 +109,7 @@ MAPS = {
 # dust2 with every drawn texture at its own resolution (the user's highest-quality test, 2026-12-04): CS2's maps are at
 # most 2048 (colour 212 textures, normals 149; about 0.9 GB of BC3 with mips against 0.3 GB at 1024/512).
 MAPS["dust2hq"] = dict(MAPS["dust2"], tex_max=8192, nrm_max=8192, cutout=True, tint=True, skip_visual={"black_simple"},
-                       lights=True)
+                       lights=True)   # metal=True (CS2 metalness and roughness): v5, darker outdoors; not used yet
 # cutout: the glTF MASK materials (chain-link wire, window and door bars, plants, cards) are drawn alpha-cut with
 # the foliage material (iceworld_materials.FOLIAGE_*), so skip_visual keeps only black_simple; BLEND stays out.
 MAP = None
@@ -145,6 +145,8 @@ def configure(key):
     global CUTOUT, TINT
     CUTOUT = c.get("cutout", False)
     TINT = c.get("tint", False)
+    global METAL
+    METAL = c.get("metal", False)      # colour alpha = CS2 metalness, normal alpha = CS2 roughness (with_metal)
     global LIGHTS
     LIGHTS = c.get("lights", False)    # lights.py: CS2's indoor lights and fill lights under roofs, as HD2 light units
     _cache.clear()
@@ -429,6 +431,26 @@ def normal_maps(js):
     return out
 
 
+def with_metal(im, m, js):
+    """im (RGBA) with its alpha set to the CS2 metalness: the parent's colour slot is BaseColorMetalMap, A = metal.
+    Dust2-HQ-v4 and before kept the CS2 colour map's alpha, 255 on 230 of dust2's 274 maps, so the whole map drew as
+    bare metal (no diffuse: lamps lit only highlights, interiors stayed dark). The game's own maps: plantationbox 0,
+    vending machine 28 on average, the parent's default 0. glTF metallicRoughnessTexture B x metallicFactor; none of
+    dust2's 173 such maps has any metal."""
+    from PIL import Image
+    p = m.get("pbrMetallicRoughness", {})
+    f = float(p.get("metallicFactor", 1.0)) if "metallicRoughnessTexture" in p else float(p.get("metallicFactor", 0.0))
+    t = p.get("metallicRoughnessTexture")
+    if t is not None:
+        src = os.path.join(TEXDIR, js["images"][js["textures"][t["index"]]["source"]]["uri"])
+        metal = Image.open(src).convert("RGBA").getchannel("B").resize(im.size)
+        metal = metal.point(lambda v: int(round(v * f)))
+    else:
+        metal = Image.new("L", im.size, int(round(255 * f)))
+    r, g, b, _ = im.convert("RGBA").split()
+    return Image.merge("RGBA", (r, g, b, metal))
+
+
 def tint_of(m):
     """The glTF material slot's baseColorFactor RGB (linear) when TINT and it is not white, else None. Source2Viewer
     puts CS2's colour tint there (g_vColorTint, the prop's own tint, TextureColor): 478 of dust2's 713 slots, e.g. the
@@ -495,7 +517,8 @@ def materials(game, fr):
             if name in cmap and os.path.isfile(os.path.join(TEXDIR, cmap[name])):
                 th = hd.h64(f"content/{TAG}/textures/{key}")
                 src = os.path.join(TEXDIR, cmap[name])
-                head, blocks, size = imat.texture(tinted(src, tint) if tint else src, fr_tex)
+                head, blocks, size = imat.texture(with_metal(tinted(src, tint), m, js) if METAL else
+                                                  (tinted(src, tint) if tint else src), fr_tex)
                 res.append((T, th, head, b"", blocks))
                 struct.pack_into("<Q", mat, 0x88 + 4 * ns + 8 * imat.SLOT_COLOUR, int(th, 16))
                 note = f"{size[0]}x{size[1]}" + (f", tint {tint}" if tint else "")
@@ -507,7 +530,7 @@ def materials(game, fr):
                 nh = hd.h64(f"content/{TAG}/normals/{name}")
                 if name not in normals:
                     imat.MAX_SIZE = NRM_MAX
-                    head, blocks, size = imat.texture(os.path.join(TEXDIR, nf), fr_tex, normal=True)
+                    head, blocks, size = imat.texture(os.path.join(TEXDIR, nf), fr_tex, normal=True, keep_alpha=METAL)
                     imat.MAX_SIZE = TEX_MAX
                     res.append((T, nh, head, b"", blocks))
                     normals[name] = size

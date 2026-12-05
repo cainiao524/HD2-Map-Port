@@ -665,3 +665,29 @@ TCS 兩個印模在 darkfluid 資源包的 `d87885c7eaace597` 內：TCS-A `465af
   - 各地點的遮蔽比例（30°）：隧道、樓梯、CT 附近 0.88～1.0；A 大、Catwalk、A 小、中門、A 點 0.06～0.62。45° 和 60° 分得比較差。
   - 上隧道靠 T 那段只有 0.38～0.75，大多不放補光；那裡有 CS2 自己的一盞燈。
   - 補光 377 → 約 104 盞。
+
+### HQ-v5：全金屬問題與只用 CS2 的燈（2026-12-05）
+
+- 使用者實測 v4：隧道亮了，但希望是 CS2 原本燈泡的照明，不要平均分佈的補光。
+- CS2 編譯時把純烘焙的燈從實體資料刪掉，只剩 30 盞。地圖包裡有烘焙光照貼圖（lightmaps/directional_irradiance），但太陽和燈混在一起，不用。
+- 燈具模型（外觀網格的材質名）：dust_hanging_light_02 吊燈 27 個，只有 4 個是 `_on`（亮著的燈泡，帶自發光遮罩，g_flSelfIllumBrightness 2.975），剛好對上 CS2 留下的 4 盞 light_barn；其他是 `_off`，在 CS2 裡也不亮。路燈、燈籠、燈柱都在室外。
+- **重大發現：整張地圖被畫成全金屬。**
+  - 母材質的顏色槽是 BaseColorMetalMap，A = 金屬度；法線槽是 NormalXyAoRoughMap（x、y、AO、粗糙度）。槽名查自 HD2SDK 的 `hashlists/shadervariables.txt`（每行「名稱 0x雜湊」）。
+  - 我們直接用 CS2 顏色貼圖的 alpha，274 張裡 230 張是 255，所以全都是金屬。遊戲自己的貼圖：種植箱 0、販賣機平均 28、母材質預設 0。
+  - 金屬沒有漫反射，燈打上去只剩高光，室內特別暗；戶外靠太陽直射和天空反射才勉強正常。
+  - 修法（`metal=True`，`remake.with_metal`）：顏色 alpha = glTF metallicRoughnessTexture 的 B × metallicFactor（dust2 全是 0）；法線 alpha 保留 CS2 的粗糙度（CS2 粗糙度放在法線貼圖 alpha，glTF 的 MR 貼圖 G 是 0），不再固定 151。
+  - 已發佈的其他地圖（fy_iceworld 兩版、dust2-v4、mirage）也有這個問題，之後要重建。
+- 燈：關掉補光格子（`FILL = False`），只放 CS2 屋頂下的 19 盞燈，範圍照 v4（至少照到地板），亮度 ×2。
+- 還沒做：亮著的燈泡本身發光（要換有自發光槽的母材質，候選 d3701fc725106c09：NormalXyAoRoughMap、EmissiveFStop10IntensityMap、BaseColorMetalMap）。
+- 使用者實測 v5（2026-12-05）：室外太黑，v4 已經夠用。v5 先不用，裝回 Dust2-HQ-v4（16:19）。燈光調整暫停。全金屬的修正（`metal=True`）留在程式裡，之後再測。
+
+## TCS 印模佔地放大測試（2026-12-05）
+
+- 目的：跟城市印模的地塊一樣，讓 TCS 印模登記的佔地蓋住整張 dust2，地形整平、外圍道具不伸進地圖。
+- TCS 的佔地是圓：暗流體 mod 的 `MakeShape` 在執行時用 2024 年的圓建立印模的佔地紀錄（TCS-A `kC8` 10 個、TCS-B `kC9` 8 個），完全平坦的範圍約 140 m 見方。dust2 是 180 × 211 m，南邊還有平台到 y −192。
+- `local.darkfluid-port` 1.3.1：mod 資料夾有 `tcs_area.txt`（每行 `circle x y r`，印模座標，公尺）時，兩個 TCS 印模都改用檔案裡的圓；沒有檔案就照舊。日誌會寫「tcs area: N circles from …」和「shape: Deactivate TCS site A …: N circles」。
+- dust2 的檔案 `iceworld/tcs_area_dust2.txt`：35 個 40 m 圓，圓心在地圖和平台外擴 15 m 的範圍內，整體 x −142～134、y −246～150，地圖外 30 m 內覆蓋 95%。
+- 沒動的：地點項目的半徑（+0xD8，維持範本值；以前改成 143～187 m 會讓 SpreadLocations 失敗）、TCS 的 24 m 間距。
+- 可能的結果：地形整平範圍變大（想要的）；任務放不下一直重新產生（把圓縮小或刪掉 `tcs_area.txt`）。
+- 連線：客機產生地形時也要用同一份 mod 和 `tcs_area.txt`，否則地形可能不一致。1.3.0 備份在 `iceworld/backup/local.darkfluid-port-1.3.0`。
+- **實測（2026-12-05）：地形整平了。** 用 `tcs_area_dust2.txt`（35 個 40 m 圓）時 dust2 四周的地形整平，任務照常產生。

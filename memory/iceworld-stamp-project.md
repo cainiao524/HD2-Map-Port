@@ -47,6 +47,11 @@ metadata:
 
 - 2026-12-05：dust2 最高畫質（dust2hq）實測鐵絲網透明正常。使用者回報 A 包的布應該是藍色、B 通和 CT 太黑，要求「先修顏色，原解析度室內燈光，地圖能適應遊戲自己的太陽」。做法：色調（baseColorFactor）烘進貼圖（HQ-v2）；CS2 屋頂下的燈和有屋頂地板的補光做成遊戲原生燈 unit（HQ-v3，`scripts/lights.py`）。不搬 CS2 太陽和烘焙光照。兩版待實測。
 
+- 2026-12-05 後續：v4 補光格子讓隧道亮了，但使用者要「原樣移植 CS 燈泡的照明」，不要平均補光，所以 v5 只放 CS2 自己的燈。同時發現母材質顏色槽是 BaseColorMetalMap（A = 金屬度），我們沿用 CS2 alpha（多為 255），整張地圖都被畫成金屬；v5 改填 CS2 金屬度和粗糙度（`metal=True`）。其他已發佈地圖也有同樣問題，要重建。
+
+- 2026-12-05 結論：使用者說 v5（只用 CS2 燈＋金屬修正）室外太黑，「上一版已經夠用，先暫停調燈光」。程式設定已改回 HQ-v4（CS2 燈 ×3、天空遮蔽補光），`metal=True` 留著但不用。
+- 2026-12-05 TCS 印模佔地放大：`local.darkfluid-port` 1.3.1 讀 mod 資料夾的 `tcs_area.txt`（`circle x y r`），兩個 TCS 印模改用這些圓；dust2 用 `iceworld/tcs_area_dust2.txt`（35 個 40 m 圓）。使用者實測地形整平。這改動只在本機 darkfluid 原始碼和已安裝的 mod，還沒推 HD2-DarkFluid-Port。
+
 格式筆記與進度在 `iceworld/NOTES.md`（physics 包裝、Havok tagfile、已認出的雜湊名稱）。
 
 **Why:** 使用者想要能從外部匯入任意地圖做成印模，fy_iceworld 是第一張。

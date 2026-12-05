@@ -78,10 +78,18 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
      - 玩家擋得住、門和樓梯走得過。
      - 3 座電池艙和 1 顆蟲卵能完成。
      - 撤離點出現，能撤離。
+     - 地圖四周地形平整，外圍的樹、坡沒有伸進地圖。
+6. **放大 TCS 印模佔地**（地圖比約 140 m 大時；dust2 2026-12-05 實測地形整平）：
+   - TCS 的佔地是一組圓，`local.darkfluid-port` 在載入時用 2024 年的圓建立（TCS-A 10 個、TCS-B 8 個）。
+   - `local.darkfluid-port` 1.3.1 起，mod 資料夾有 `tcs_area.txt`（每行 `circle x y r`，印模座標，公尺）時兩個 TCS 印模都改用這些圓；刪掉檔案恢復原狀。日誌有「tcs area: N circles」。
+   - 圓要蓋住地圖、平台和外圍 15 m 左右。dust2 的範例是 `docs/tcs_area_dust2.txt`（35 個 40 m 圓，圓心限制在目標範圍內，用貪婪法選）。
+   - 不要改地點項目的半徑（+0xD8），改大會讓 SpreadLocations 失敗、地圖一直重新產生。
+   - 連線時所有玩家要用同一份 mod 和 `tcs_area.txt`。
+   - 這個改動在暗流體的 mod 原始碼裡（HD2-DarkFluid-Port 庫），不在這個庫。
 
 ## 城市印模（大地圖）
 
-TCS 印模的地塊只有約 96 m。比它大的地圖走光能族城市任務 #148 TAKE DOWN OVERSHIP 的大炮印模。詳細格式見 `docs/NOTES.md`「城市印模」。
+TCS 印模也可以用 `tcs_area.txt` 放大（上面第 6 步）。城市印模是另一條路：光能族城市任務 #148 TAKE DOWN OVERSHIP 的大炮印模。詳細格式見 `docs/NOTES.md`「城市印模」。
 
 1. **設定**：`remake.MAPS` 那一筆加 `stamp="city"` 和 `cannon_at=(x, y)`。
    - `cannon_at` 是大炮組在印模座標的落點，選地圖外圍一塊平地（mirage 用東南角界外的院子 (59, −50)）。
@@ -116,6 +124,10 @@ TCS 印模的地塊只有約 96 m。比它大的地圖走光能族城市任務 #
 - **貼圖**：完整 mip，檔頭不串流 `44dae7fc 0 ffffffff`。串流檔頭 `92b03b8c 1 3` 配單一 mip 會開機崩潰（`exe+0x5670b4`）。
 - **透明裁切**：遊戲的樹葉母材質 2d75cc65d25ef565，範本 plantationbox_6m_01_foliage 86e404abeb7af428（`iceworld_materials.FOLIAGE_*`）。
 - **燈**：照抄 `content/env_ship/shiplight`（沒有網格的點光源），清掉 +0x10 船的 geometry_group 和 +0x18 材質引用。顏色欄就是亮度，任務燈具約 400～3000。CS2 露天的補光板不搬，交給遊戲的太陽。
+  - CS2 燈：亮度 = 流明 / π × 3；範圍至少是離地高度 × 2.5、最少 8 m（照 CS2 的範圍時吊燈只亮隧道上半部）。
+  - 補光：地板上方第一個面朝下（20 m 內），而且 16 個方向、30° 仰角的射線有 75% 撞進地圖才放（不然拱門、天橋底下會有一堆小光源）。
+  - 使用者確認 HQ-v4 這組設定夠用（2026-12-05），燈光調整暫停。
+- **材質金屬度（已知問題）**：母材質的顏色槽是 BaseColorMetalMap（A = 金屬度），法線槽是 NormalXyAoRoughMap（A = 粗糙度）。目前沿用 CS2 顏色貼圖的 alpha（多為 255），地圖被當成金屬。`metal=True`（`remake.with_metal`）改填 CS2 的金屬度和粗糙度，HQ-v5 實測室外太黑，還沒採用。
 - **外觀拆成多個 unit**（每個 ≤ 120 萬頂點、≤ 64 種材質）：165 MB 的頂點緩衝在 `CreatePlacedResource` 失敗，開機就崩潰（`exe+0x6a9c1d`）。
 - **印模**：
   - 新資源一定要列進印模的 package 清單，否則不會載入。
