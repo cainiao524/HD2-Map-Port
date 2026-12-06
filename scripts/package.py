@@ -22,11 +22,16 @@ HOST_OPS = os.environ.get("HD2_HOST_OPS_ZIP", r"F:\Game\A\HD2\HellForgev5\mods\h
 # the map pack's folder name per map (HellForge lists it as pack.<name, dots as dashes>); all patch the same TCS
 # bundles, so only one may be enabled
 PACKS = {"remake": "zz.iceworld-remake-tcs", "old": "zz.iceworld-vanilla-tcs", "dust2": "zz.dust2-tcs",
+         "shanghai": "zz.shanghai-tcs",
          "mirage": "zz.mirage-city",   # mirage: the city cannon stamps (build_city_stamp.py), its own bundles
          "dust2hq": "zz.dust2-tcs"}    # dust2 with every texture at its own resolution, in place of the dust2 pack
 
 # title, source, where the mission platform stands, known issues only this map has
 MAPS = {
+    "shanghai": ("GMod 上海之圍（gm_bf4shanghai）",
+                 "原地圖 wsxfk1918；Workshop 3814870430 由 Nanawoakari 重新上傳；Battlefield 4 assets © EA/DICE。僅供私人測試，禁止再散布",
+                 "地圖南緣外，無連接坡道，靠重新部署往返",
+                 "- 電梯、門、按鈕為生成時靜態位姿；不搬互動腳本。\n- 不搬燈光、水物理、遊戲音效。\n"),
     "remake": ("fy_iceworld remake", "CS2 創意工坊 3232823461「fy_iceworld remake」",
                "跟地圖地面同高",
                "- **沒有透明裁切：** 樹葉、灌木、光束這類需要透明的面先不畫。\n"
@@ -155,7 +160,87 @@ README_CITY = """# {title} 移植測試版（{release}，HellForge mod）
 """
 
 
+def package_shanghai(release):
+    import json
+    import hashlib
+    if not release or os.path.basename(release) != release or release in (".", ".."):
+        raise ValueError("release must be a folder name, not a path")
+    build = os.path.join(ROOT, "build", "tcs-shanghai-keeplogic")
+    verification = os.path.join(ROOT, "build", "shanghai_verification.json")
+    with open(verification, encoding="utf-8") as stream:
+        result = json.load(stream)
+    if not result.get("ok"):
+        raise ValueError("Shanghai collision/budget verification is not successful")
+    for filename, expected in result["pack_files"].items():
+        path = os.path.join(build, filename)
+        with open(path, "rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if os.path.getsize(path) != expected["bytes"] or digest != expected["sha256"]:
+            raise ValueError("Shanghai build changed after verification: " + filename)
+    with open(os.path.join(ROOT, "extracted_shanghai", "convert.done.json"), encoding="utf-8") as stream:
+        if json.load(stream)["fingerprint"] != result["frontend_fingerprint"]:
+            raise ValueError("Shanghai conversion changed after verification")
+    with open(os.path.join(ROOT, "tcs_area_shanghai.txt"), "rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != result["layout"]["area_sha256"]:
+            raise ValueError("Shanghai footprint changed after verification")
+    workspace = os.path.realpath(ROOT)
+    dist = os.path.realpath(os.path.join(ROOT, "dist"))
+    out = os.path.join(dist, release)
+    if os.path.commonpath((dist, workspace)) != workspace or os.path.commonpath((os.path.realpath(out), dist)) != dist:
+        raise ValueError("release escapes dist")
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    shutil.copytree(build, os.path.join(out, "mods", PACKS["shanghai"]))
+    for source, filename in ((os.path.join(ROOT, "tcs_area_shanghai.txt"), "tcs_area_shanghai.txt"),
+                             (verification, "驗證摘要.json"),
+                             (os.path.join(ROOT, "extracted_shanghai", "doors_buttons.tsv"), "門與按鈕.tsv")):
+        shutil.copy2(source, os.path.join(out, filename))
+    title, credit, platform, issues = MAPS["shanghai"]
+    instructions = f"""# {title}（{release}）
+
+{credit}。此包不得公開上傳。
+
+## 安裝（本包不含、不覆蓋 darkfluid-port）
+1. 關閉遊戲。將 mods/zz.shanghai-tcs 複製到 HellForge 的 mods 資料夾。
+2. 使用既有 local.darkfluid-port **1.3.2**。備份它的 tcs_area.txt。
+3. 將本包 tcs_area_shanghai.txt 複製到該 local.darkfluid-port 資料夾，改名 tcs_area.txt。
+4. 所有人啟用 skyeshade.hell-forge、local.darkfluid-port 1.3.2、zz.shanghai-tcs。房主啟用 local.host-ops-test。
+5. 關閉其他 TCS 地圖包與 zz.darkfluid-resources。
+6. 等佔地設定載入。選 **level 11 野外地圖**，F11 任務組 **6 → #92**。
+
+印模在地圖中心。任務、電池、蟲卵與撤離點都在移植內容的平台內，不依賴野外自動放置。
+平台：{platform}。門／按鈕完整清單見 門與按鈕.tsv。
+
+## 已知限制
+{issues}
+- 透明混合、水面折射、材質代理動畫不支援；水只有靜態外觀，沒有碰撞。
+- 不放空氣牆；可重新部署到原版禁止到達的屋頂。
+- 顏色最大 1024、法線最大 512；有完整 mip。
+- 個別缺失模型／材質、PHY 回退及量測數字見 驗證摘要.json。
+- 僅完成離線讀回和碰撞核對，尚未安裝、尚未進遊戲。
+
+## 遊戲內驗收
+- 首次生成成功；沒有野外樹／山穿入；900 m 佔地涵蓋平台與邊界。
+- 街道、隧道、河岸、樓梯、室內及屋頂的碰撞和貼圖對齊。
+- 補給球能黏地，補給艙、軌道、飛鷹可用，降落艙能部署進地圖。
+- 生成位姿的門不錯位；電梯不會動，不要求靠它往返。
+- 三座電池、按鈕、一顆蟲卵可完成；撤離點在平台上。
+- 多人加入後位置一致；所有人使用相同地圖包及佔地檔。
+"""
+    with open(os.path.join(out, "安裝說明.md"), "w", encoding="utf-8") as stream:
+        stream.write(instructions)
+    archive = out + ".zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as output:
+        for directory, _, filenames in os.walk(out):
+            for filename in sorted(filenames):
+                path = os.path.join(directory, filename)
+                output.write(path, os.path.join(release, os.path.relpath(path, out)))
+    print(out, "->", archive, os.path.getsize(archive), "bytes")
+
+
 def main(map_, release):
+    if map_ == "shanghai":
+        return package_shanghai(release)
     sys.path.insert(0, HERE)
     import remake
     remake.configure(map_)

@@ -34,6 +34,7 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
   - `HD2_DARKFLUID_RESOURCES`：暗流體移植的 `zz.darkfluid-resources`，TCS 印模的 bundle 從這裡取。
   - `HD2_DARKFLUID_PORT_DIR`：`local.darkfluid-port` mod 資料夾。
   - `HD2_HOST_OPS_ZIP`：房主用的 host-ops-test zip。
+  - `HD2_GMOD_GMA`、`HD2_GMOD_DIR`：GMod 地圖的 GMA 檔和 GMod 安裝資料夾（`gmod_shanghai.py`、`verify_shanghai.py`）。
 - 範本：`python -I scripts/fetch_samples.py`，從遊戲資料取出到 `samples/`。
 - 靶場 mod 1.2.9 的 data 放在 `reference/firing-range-1.2.9/data`，材質和貼圖標頭從這裡仿製。
 
@@ -57,6 +58,7 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
      - `cutout`：MASK 材質用遊戲的樹葉材質畫成透明裁切（鐵絲網、鐵窗、植物）。
      - `tint`：把 glTF 的 baseColorFactor（CS2 材質色調）烘進顏色貼圖。
      - `lights`：放室內燈和補光（`scripts/lights.py`，需要 `extracted_<名稱>/ents/` 的實體資料）。
+     - `metal`：**不要設**（保持預設 False）。見「設計重點」的材質金屬度。
    - 平台用的材質名加進 `build_tcs_iceworld.PLATFORM_MATERIALS`。
 3. **建置**：`python -I scripts/build_tcs_iceworld.py <名稱>`，產出在 `build/tcs-<名稱>-keeplogic`。
    - 檢查輸出：
@@ -142,7 +144,11 @@ TCS 印模也可以用 `tcs_area.txt` 放大（上面第 6 步）。城市印模
   - CS2 燈：亮度 = 流明 / π × 3；範圍至少是離地高度 × 2.5、最少 8 m（照 CS2 的範圍時吊燈只亮隧道上半部）。
   - 補光：地板上方第一個面朝下（20 m 內），而且 16 個方向、30° 仰角的射線有 75% 撞進地圖才放（不然拱門、天橋底下會有一堆小光源）。
   - 使用者確認 HQ-v4 這組設定夠用（2026-12-05），燈光調整暫停。
-- **材質金屬度（已知問題）**：母材質的顏色槽是 BaseColorMetalMap（A = 金屬度），法線槽是 NormalXyAoRoughMap（A = 粗糙度）。目前沿用 CS2 顏色貼圖的 alpha（多為 255），地圖被當成金屬。`metal=True`（`remake.with_metal`）改填 CS2 的金屬度和粗糙度，HQ-v5 實測室外太黑，還沒採用。
+- **材質金屬度：一律用預設 `metal=False`，不要開 `metal=True`。**
+  - 使用者接受的外觀是 HQ-v4（`metal=False`）。
+  - `metal=True`（`remake.with_metal`）是 2026-12-05 的 HQ-v5 實驗，使用者實測後否決：室外和遠景太黑。
+  - 2026-12-06 上海 v1 又誤開 `metal=True`，實機遠景和背光面發黑，v2 改回 `metal=False`。GMod 法線貼圖的 alpha 不是粗糙度，更不能用。
+  - 新地圖不要為了「修金屬度」改這個設定。要調材質外觀，先問使用者。
 - **外觀拆成多個 unit**（每個 ≤ 120 萬頂點、≤ 64 種材質）：165 MB 的頂點緩衝在 `CreatePlacedResource` 失敗，開機就崩潰（`exe+0x6a9c1d`）。
 - **印模**：
   - 新資源一定要列進印模的 package 清單，否則不會載入。
@@ -160,14 +166,31 @@ TCS 印模也可以用 `tcs_area.txt` 放大（上面第 6 步）。城市印模
 
 ## 下一步：GMod 和 s&box
 
-前段要新寫，後段（網格碰撞、外觀 unit、印模、平台、打包）照用。
+GMod 前段已完成；s&box 前段仍待寫。後段（網格碰撞、外觀 unit、印模、平台、打包）照用。
 
 - **GMod**：
-  - 地圖是 Source 1 的 BSP v20，例如 `garrysmod/maps/gm_construct.bsp`。
-  - 外觀：從 faces 和 displacements 取。
-  - 碰撞：用實心筆刷的面，排除 playerclip。
-  - 貼圖：VTF，在 HL2 的 vpk 裡。
-  - 道具：MDL，搭配 .phy。
+  - 已有 `gm_bf4shanghai` 的實際流程（2026-12-06），不是只匯出 BF4 單棟塔。完整紀錄在 `iceworld/NOTES.md` 的「GMod 上海之圍」；目前離線通過，遊戲驗收由 Claude 接手。
+  - 只讀原 GMA 與 GMod install；禁止寫遊戲磁碟、下載替件、執行抽出的內容。資產只放忽略目錄 `iceworld/extracted_shanghai/`、`build/`、`dist/`，文件／skill 不放資產。
+  - 程式：`scripts/gmod_source.py` 讀 GMA／VPK／BSP／MDL／VVD／VTX／PHY／VTF／VMT；`gmod_shanghai.py` 組場景；`gmod_glb.py` 寫與 Source2Viewer 相同的中間 GLB。Python 標準庫加 numpy、Pillow、lz4，全部以 `python -I` 執行。
+  - 在 `iceworld/` 依序跑：`python -I scripts/gmod_shanghai.py extract`、`survey`、`convert`。extract 會核對 GMA CRC，完成清單可續跑；convert 有程式／BSP／door_skip 指紋與貼圖快取。不要每次 `--force`。
+  - 查找順序：BSP pakfile ZIP → GMA → GMod／Source loose files → 掛載 VPK v1/v2。VPK 同時支援 preload、內嵌與分段檔；不在 F 槽解壓。缺件與負查找必須區分，負查找可能只是候選路徑。
+  - BSP v20：讀 faces／edges／surfedges／vertexes／planes／texinfo／texdata、displacements、brush models、brushes／contents、sprp 靜態道具、entities、nodes／leafs。子模型按 entity origin／angles 與父物件的生成位姿放置。
+  - 本圖 brushside.dispinfo 全是 0，不能據此丟掉 brush。disptri tag 有 0／2／6，不能只收 tag & 1；face plane 已定向，不要再依 side 翻一次；Source 面繞序與 glTF 相反。
+  - MDL LOD0：body parts／models／meshes、bodygroups／skins，搭配 VVD fixups、VTX strips。PHY VPHY／IVPS 要讀 convex ledge tree；其座標是公尺，要先轉回 Source units 再放置。沒有 PHY 才回退可見三角形並列出模型／數量，不能回退方塊。骨架動畫和事件不搬。
+  - VTF 最大 mip：按 7.x header／resource offset 定位；DXT1／3／5、BGRA／BGR／RGBA、I8／IA88 等。VMT 讀 patch include、basetexture、normal、透明、surfaceprop；WorldVertexTransition 用 displacement alpha 烘雙層基底。不要忽略第二層。
+  - 軸向 Source `(x,y,z)` → glTF `(x,z,-y)*0.0254`，後段不再額外換比例。用 oildrum001 的 VVD 45 units／PHY 1.143 m 證明 0.0254；BF4 主塔約 72×69×224 m 作交叉比對。GMod 塔高 215.3158 m，門高 2.794 m，本來就不是原塔的尺寸相同拷貝，不強行按一般門高重縮。
+  - 找 sky_camera、leaf／area，排除縮小天空。上海天空 area 2／4、scale 16，`z < -2000 units` 位在空白帶；不是只把世界 ±16384 bbox 全搬。工具、clip、天空、非實心、水碰撞都排除。河水與 183 個 breakable_surf 只畫外觀。
+  - 世界用實心 brush 面與 displacement 三角形；外圍封圖 solids 裁到可玩 bbox，不補封口空氣牆。道具優先 PHY。分組 `physics_concrete/gravel/metal/stone/wood` 必須對應真正 HD2 材質，解碼核對 hash；既有字串規則會漏掉 gravel／stone，上海有專用分支，不能因此修改舊地圖行為。
+  - `MAPS["shanghai"]["door_skip"]` 預設空，可填 Hammer ID／targetname。98 門依原始生成狀態（55 開、43 關），32 按鈕保留位置但不互動；不開門接平台。所有原點／生成位姿／推測用途寫 TSV；原點可能不在網格中心（E 棟上門有很大局部偏移）。
+  - 上海最低可走河床 -512 units，街道 192 units；`floor_z=4.8768, lift=17.8816`，河床印模 z=0.2、街道／平台 z=18.0816 m。不能拿灌木根的最低點決定 lift。平台 92×84 m，南邊隔 2 m，使用本圖 cobblestone 材質，不加坡道。
+  - 生成佔地：`python -I scripts/make_tcs_area.py --half 450 --center 0 -43 --output tcs_area_shanghai.txt`。900 m、64 圓 r=79.551003，含平台與 35 m 餘裕；最遠正方形角 667.4946 m、整個圓聯集 667.5898 m，低於 778.24 m。原本置中 900 m 已實測，但新偏移還沒實機驗證。
+  - 後段：`python -I scripts/build_tcs_iceworld.py shanghai`；結尾必須 `read back OK`。`gmod_cache.py` 只對上海快取 CMS，內容／版本／校驗不符就重建。每 visual unit ≤120 萬頂點／64 材質，顏色 ≤1024、法線 ≤512，每 CMS ≤2 萬面。
+  - 驗證：`python -I scripts/test_gmod_source.py`（21 項），再 `python -I scripts/verify_shanghai.py`。後者用 cms_decode 解實際 physics，核對逐組面數／bbox／材質 hash／抽樣頂點、unit 預算、35 m 餘裕與 float32 圓覆蓋。全數通過才封裝。
+  - 2026-12-06 實機：v1 能進 11 級野外任務，地圖、平台、目標都出現，但誤開 `metal=True`，遠景和背光面太黑。v2 改回 `metal=False` 重建；重建後要先跑 `verify_shanghai.py` 再打包（打包會核對驗證檔的雜湊）。
+  - 此版：9 visual units、5127220 外觀面、172 shapes／58 collision units、2327988 碰撞面；全包 GPU 772511104 bytes（0.719 GiB）。450 張 VTF、107 張縮小，44 塊 WVT 烘焙。缺 259 個 light_lowprofile01 VVD；898 道具回退可見網格；一個起重機 PHY／MDL checksum 不同。完整清單隨驗證 JSON。
+  - 已知限制：沒有燈、音效、電梯／破壞腳本、游泳／水折射、Source shader proxies。23 個 MASK 做裁切；17 個 BLEND 不透明近似。植物回退網格的透明部分仍有卡片碰撞，要實機檢查。
+  - 封裝：`python -I scripts/package.py shanghai Shanghai-v1` → `iceworld/dist/Shanghai-v1.zip`。只含 zz.shanghai-tcs、佔地檔、說明／驗證／控制器清單；**不附也不覆蓋 darkfluid-port 版本**。使用既有 local.darkfluid-port 1.3.2，把本包佔地檔複製到該 mod 資料夾並改名 tcs_area.txt。
+  - 保留原作者 wsxfk1918、重新上傳 Nanawoakari／3814870430、EA/DICE 權利聲明。私人測試，禁止上傳／再散布。實機用 11 級野外，F11 任務組 6 → #92，檢查首次生成、整平、碰撞、補給球／降落艙、平台目標與撤離及多人同步。
 - **s&box**：
   - 地圖是 scene（JSON），例如 `addons/flatgrass/Assets/maps/flatgrass/flatgrass.scene`。
   - 內容有 MeshComponent（編輯器網格）、地形，以及 ModelRenderer / ModelCollider 道具。

@@ -98,7 +98,7 @@ CONTROLLERS = {0xDDA9610E1BE65517, 0x5D9C76C540B4E709}   # the deactivate / egg 
 # extraction: a placement of 15e08c8f0cdd1e08 named by a kind-5 S0 record; test 10 had none after it went with
 # the default layer). set_layout() fills these from the map's footprint.
 CHARGER_GAP, BUTTON_AHEAD, PLATFORM_TILE = 26.0, 14.0, 4.0
-PLATFORM_MATERIALS = ("snowmain", "snow01", "hr_dust_sand_02")   # the first the map has
+PLATFORM_MATERIALS = ("snowmain", "snow01", "hr_dust_sand_02", "battlefield/4/mp_shanghai/street/street_cobblestone")   # the first the map has
 CHARGER_ROW = EGG_AT = LZ_AT = PLATFORM = None
 
 
@@ -383,7 +383,11 @@ def collision_units(base, base_gpu, shapes):
                           filter_=COL_FILTER, name=sh.name) for sh in part]
         name = f"{NAME}_col_{c // COL_CHUNK:03d}"
         h = int(hd.h64(name), 16)
-        phys = pw.build_physics(name, local, node=ROOT_NODE, actor_names=order[:len(part)],
+        physics_builder = pw.build_physics
+        if MAP == "shanghai":
+            import gmod_cache
+            physics_builder = gmod_cache.build_physics
+        phys = physics_builder(name, local, node=ROOT_NODE, actor_names=order[:len(part)],
                                 actor_flags=COL_ACTOR_FLAGS, kind_bits=COL_KIND_BITS)
         out.append((h, base, base_gpu, phys, (float(cx), float(cy), -COL_SINK)))
     return out

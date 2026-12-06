@@ -676,10 +676,11 @@ TCS 兩個印模在 darkfluid 資源包的 `d87885c7eaace597` 內：TCS-A `465af
   - 我們直接用 CS2 顏色貼圖的 alpha，274 張裡 230 張是 255，所以全都是金屬。遊戲自己的貼圖：種植箱 0、販賣機平均 28、母材質預設 0。
   - 金屬沒有漫反射，燈打上去只剩高光，室內特別暗；戶外靠太陽直射和天空反射才勉強正常。
   - 修法（`metal=True`，`remake.with_metal`）：顏色 alpha = glTF metallicRoughnessTexture 的 B × metallicFactor（dust2 全是 0）；法線 alpha 保留 CS2 的粗糙度（CS2 粗糙度放在法線貼圖 alpha，glTF 的 MR 貼圖 G 是 0），不再固定 151。
-  - 已發佈的其他地圖（fy_iceworld 兩版、dust2-v4、mirage）也有這個問題，之後要重建。
+  - （刪除舊結論：「其他已發佈地圖也要重建」不成立。使用者實測後決定維持 v4，見本節最後一行。）
 - 燈：關掉補光格子（`FILL = False`），只放 CS2 屋頂下的 19 盞燈，範圍照 v4（至少照到地板），亮度 ×2。
 - 還沒做：亮著的燈泡本身發光（要換有自發光槽的母材質，候選 d3701fc725106c09：NormalXyAoRoughMap、EmissiveFStop10IntensityMap、BaseColorMetalMap）。
-- 使用者實測 v5（2026-12-05）：室外太黑，v4 已經夠用。v5 先不用，裝回 Dust2-HQ-v4（16:19）。燈光調整暫停。全金屬的修正（`metal=True`）留在程式裡，之後再測。
+- 使用者實測 v5（2026-12-05）：室外太黑，v4 已經夠用。v5 先不用，裝回 Dust2-HQ-v4（16:19）。燈光調整暫停。
+- **結論（2026-12-06 更新）：新地圖一律 `metal=False`，不要開 `metal=True`。** 程式裡的 `with_metal` 只是被否決的實驗。上海 v1 誤開後，實機遠景和背光面也一樣太黑。
 
 ## TCS 印模佔地放大測試（2026-12-05）
 
@@ -861,3 +862,399 @@ TCS 兩個印模在 darkfluid 資源包的 `d87885c7eaace597` 內：TCS-A `465af
 2. 殖民地、工廠的矩形改大：選一個 64×64 的地塊改成 128×128，看殖民地圍牆、工廠建築怎麼讓。
 3. 野外標準地圖的主線印模（例如 ICBM 的兩個圓）放大到 100 m 左右，看會不會一直重新產生。
 4. 子區 24 = 殖民地、7～10 = 城市地塊等級，用實機截圖對照。
+
+## BF4 上海之圍 C 點大樓（2026-12-05 起）
+
+- 來源：BF4（`F:\Game\Steam\steamapps\common\Battlefield 4`，構建 179547）的 `MP_Siege`。擷取工具 Frosty Editor 1.0.6.3（`tools/frosty-1.0.6.3/`，官方 GitHub release，zip 95,709,035 B，SHA-256 `6eca779a…9106f8`）。
+- 資源在 `levels/mp/mp_siege/objects/mp_siege_skyscraper/`：
+  - `mp_siege_skyscraper_foundation_Mesh`（RigidMeshAsset）：只是一圈薄基座，不是大樓下半段。
+  - `mp_siege_skyscraper_upper_animation_Mesh`（SkinnedMeshAsset，骨架 `MP_Siege_Skyscraper_Upper_Skeleton`，倒塌動畫 `..._Upper_animset`）：整棟大樓。中段的斜線是 Levolution 斷開的位置。
+  - `..._Foundation_Physics_...`（HavokAsset）、`SS_Interior_01`（ShaderGraph）。
+  - 同層還有 `BD_LedScreen`（大螢幕）、`SkyscraperSpotlights_01`、`BD_MP_Siege_RooftopCluster_01`。
+- 匯出：Frosty → Export → OBJ，Skeleton 選 Upper_Skeleton，ExportSingleLod 勾選，單位是公尺、Y 朝上。檔案 `extracted_bf4/mp_siege_skyscraper_upper_animation_Mesh.obj`（2.4 MB）。
+- 上半段的內容（骨架初始姿勢 = 站著的大樓）：
+  - 2 萬頂點、1.18 萬面、11 個材質。面數很少，負擔主要會在貼圖。
+  - 範圍 x −60.8～33.9、y 12.9～216.1、z −34.0～35.1：寬 95 m、深 69 m、高 203 m。底部（y 16～48）約 66 × 58 m，中心約在 (−6, 0)。越往上越往 −x 偏。
+  - 每層都有樓板（`ilp_concrete`，水平面共 13 萬 m²，每層約 1500～2400 m²），窗戶後面不是空的；但看不出樓梯或電梯井，BF4 裡這些樓層本來就進不去。
+  - 頂樓 y 198～216 有木地板、地磚、白色混凝土、壁板：這是 C 點所在的頂層，BF4 裡搭電梯上去的地方。
+  - y 12.9 以下沒有東西，一樓大廳和電梯應該在別的資源（`Architecture`、`MP_Siege_Clusters`）。
+- 使用者指出 `Objects/MP_Siege_SkyScraper` 那個網格沒有一樓柱子。查 Frosty 快取（`tools/frosty-1.0.6.3/FrostyEditor/FrostyEditor/Caches/bf4.cache`，用 grep 找資源路徑）後發現真正的大樓在 `Levels/MP/MP_Siege/Architecture/MP_Siege_Skyscraper_01/`：
+  - 網格：`mp_siege_skyscraper_bottom_mesh`、`_middle_mesh`（另有 `_middle_animation_mesh` 配 `Middle_Skeleton`、倒塌後的 `_middle_ruin_mesh`）、`_top_mesh`、`_01_pillar_mesh`、`_01_pillar_cluster_01_mesh`、`_01_entrance_mesh`、`_01_entrance_windows_mesh`、`_01_top_glassfloor(_cluster)_mesh`、`skyscraperawning_01_mesh`、`_windowboard_01_mesh`，以及頂樓酒吧的天花板 `SkybarCeilingTiles_*`。
+  - 預製物（擺放位置）：`PF_SiegeSkyscraperBottom_01`、`PF_SkyScraperPillars_01`、`PF_Siege_SkyScraper_Middle_Animation`；電梯是 `Levels/MP/MP_Siege/Prefabs/PF_Skyscraper_Elevators`，按鈕在 `PlaceHolders/ElevatorButton_*`。
+  - 外牆大螢幕的材質：`Shaders/SS_ExteriorGlass_01_ScreenMovieTexture`、`_BlueScreen`、`_BrokenMovieTexture`（以後放 Bad Apple 的位置）。
+  - `Objects/MP_Siege_SkyScraper` 的 upper_animation 推測是倒塌動畫用的低面數版本。
+- 指令匯出（2026-12-05）：`scripts/frosty_export.cs` 編成 `FrostyExport.exe`，放在 Frosty 資料夾裡（編譯指令寫在檔頭）。只讀遊戲，不寫遊戲資料夾。用法：
+  - `list <前綴>`：列出 ebx 的名稱和類型。
+  - `export <輸出資料夾> <ebx>[|骨架] ...`：每個網格輸出一個 OBJ，取 LOD0。
+  - `prefab <ebx> ...`：列出每個有 transform 的物件，包含放了什麼、位置和三軸；靜態模型群組會列出每個成員的實例。
+  - `who <ebx> ...`：從快取的相依清單反查哪些資源引用它。
+  - 無介面執行要兩件事：先建立一個 WPF `Application`，因為外掛圖示用 pack:// URI；`FrostyTaskWindow` 用 `GetUninitializedObject` 建立。
+  - 22 個網格輸出在 `extracted_bf4/`。
+- 擺放關係，座標都在 `Prefabs/PF_Skyscraper_Setpiece` 的座標系裡。這個預製件放在關卡圖層 `gen4_content/layer0_base4_gen4` 的 (224.410, 62.842, −266.881)，沒有旋轉：
+  - `Skyscraper_Base_Upper` (−5.462, 1.042, −0.008) 裡有：
+    - Middle (−19.840, 0, 5.120)
+    - Top (−19.846, 214.215, 5.122)
+    - 62 片頂樓酒吧天花板，y 219.336
+    - 酒吧家具、TV 和燈光
+  - `PF_SiegeSkyscraperBottom_01` (−6.246, 3.829, −3.031) 裡有 Bottom (−19.065, −2.549, 8.151)，加上地毯和沙發。
+  - Entrance 和 Entrance_Windows 在 (−25.312, 1.264, 5.120)。
+  - **一樓柱子** `PF_SkyScraperPillars_01` (−35.221, −0.640, −24.152)：8 根 `_01_Pillar` 加 4 根 `_01_Pillar_Destruction`。後者炸掉後換成 `_Pillar_Cluster_01` 碎塊。柱子每根 3.8 m 見方、16.1 m 高。
+  - 遮雨棚 ×2、WindowBoard ×1。
+  - `PF_Skyscraper_Elevators` 放 6 部 `Objects/Props/Elevator_02/PF_Elevator_03_Teleport`。**BF4 的電梯本身就是傳送**，跟我們打算用的做法一樣。
+  - 外牆螢幕 `VideoScreen_Skyscraper_S512_01` 放在關卡圖層，是周圍其他大樓的螢幕，不是這棟的。
+  - 倒塌用的 `Objects/MP_Siege_SkyScraper` 那組（upper_animation、foundation）擺在 `PF_Skyscraper_Animation` (−28.707, 1.167, 5.114)。這組不用。
+- 組合：`python -I scripts/assemble_bf4_tower.py extracted_bf4 extracted_bf4/assembled/siege_tower_assembled.obj`。
+  - 共 84 塊、約 2.4 萬面。
+  - 已重新置中：大樓中心在 x = z = 0，大廳地面（預製件 y 1.0）在 y = 0。
+  - 範圍 x −46～46、y −8～224、z −34.5～35（含遮雨棚）。大樓本體約 72 × 69 m。
+  - 三視圖 `extracted_bf4/assembled/siege_tower_views.png`：各塊對得上；柱子剛好在外牆一圈上；Top 接在 Middle 上面（y 約 211）。
+  - 假設的部分：頂樓玻璃地板放在 Top 原點、foundation 放在 Bottom 原點（範圍和外牆吻合）。`_02` 天花板和可破壞柱子沒有匯出，用 `_01` 和一般柱子代替。
+  - 還沒做：電梯車廂和按鈕的網格、酒吧家具。
+- 貼圖（2026-12-05）：
+  - **在哪裡**：
+    - BF4 的網格本身不帶貼圖清單，貼圖在關卡的 MeshVariationDatabase。這棟用 `Levels/MP/MP_Siege/Gen4_content/MeshVariationDb_Win32`；`CONTENT` 那份只有 foundation。
+    - 每個網格每個材質一組 Diffuse / Normal / SpecSmooth。鉻材質叫 `TextureDiffuse`；foundation 是 `Negative*`（地磚）/`Positive*`（水）兩層混合。
+  - **指令**：
+    - `FrostyExport materials` 列網格的分段（就是 OBJ 的 usemtl 名稱）和材質序號。
+    - `mvdb` 列每個材質的貼圖。
+    - `texture <資料夾> png <貼圖 ebx>...` 輸出圖檔，用 Frosty 的 `TexturePlugin.TextureExporter`。
+  - **輸出**：`extracted_bf4/textures/`，59 張 PNG，152 MB，大多 2048²，`T_ConcreteTile_02_N/_S` 是 4096²。
+    - 法線是 BC5（NormalDXN），只有 XY 兩個通道。
+    - 同資料夾的 `mesh_materials.txt`、`mesh_variation_textures.txt` 是上面兩個指令的輸出，組合腳本靠這兩個檔對貼圖。
+  - **自訂 ShaderGraph 材質**（`SS_*`）在資料庫裡沒有貼圖：貼圖編在著色器裡，ebx 也沒有相依可查。
+    - 用名稱對 `Architecture/MP_Siege_Skyscraper_01/Textures` 的圖：外牆玻璃 → `T_ExteriorGlass_01/02`，大廳玻璃 → `T_ExteriorGlass_02`。
+    - 柱子只有 `T_SkyscraperPillar_M/N/S`，沒有顏色圖：M 是遮罩，顏色應該來自著色器參數。
+  - **還沒有顏色圖的 10 個材質**：
+    - 柱子、頂樓玻璃地板。
+    - 一樓燈（自發光）、木牆和頂樓木板（`SS_Wallpaper_01_Masked`）。
+    - 中段樓板（`SS_Interior_01`）。
+    - 頂樓白混凝土和兩種壁板（`SS_MP_Siege_Panels_Mask_*`）。
+    - 這些原本在 MTL 裡是灰色。
+  - **補上的代用貼圖**（`assemble_bf4_tower.py` 的 `SUBSTITUTE`，MTL 註明 guessed）：
+    - 柱子：`T_SkyscraperPillar_M` 其實是幾乎單色的深石板灰 (64, 69, 78)，當顏色圖用。
+    - 木牆、頂樓木板（`SS_Wallpaper_01_Masked`）：網格材質帶的向量 BGColor (0.038, 0.009, 0.009)、Pattern (0.060, 0.017, 0.017) 是線性色，換算成單色深紅 (58, 26, 26)，寫成 `solid_wallpaper.png`。
+    - 一樓燈（`ObjectPreset_Emissive`）：EmissiveColor (10, 15, 20) → 冷白 (215, 232, 255)，寫成 `solid_light.png`。
+    - 沒有任何參數的：頂樓白混凝土和中段樓板用 `T_Concrete_Generic_02`，兩種壁板用 `T_WallPanels_01`，頂樓玻璃地板用 `T_ExteriorGlass_01`。
+    - 現在 46 個材質都有顏色圖，其中 15 個是猜的或代用的。
+  - **組合腳本**：現在會一起寫 `siege_tower_assembled.mtl`。材質名稱是「網格名.分段名」，`map_Kd` 指向 `../textures/`，法線和 SpecSmooth 寫在註解。
+  - **檢查**：`assembled/siege_tower_textured.png` 是每個三角形取 UV 中心顏色的平塗預覽。外牆玻璃、大廳窗框、柱子、遮雨棚都在對的位置，UV 沒有錯位。
+- 佔地估算（2026-12-05，未實測）：
+  - **組好的大樓**（大樓中心在原點，大廳地面 y = 0）：
+    - 地面那一層（y 0～20）是 x ±46.3、z −34～34.5，含兩側遮雨棚。不含遮雨棚是 73 × 70 m。
+    - y 20 以上都在 x −38～42、z ±35.2 以內，越高越不往外凸。
+    - 頂樓屋頂 64 × 60 m，高 224 m。
+    - 地面下有 bottom 到 −7.9 m 和柱腳到 −1.6 m。城市地形整平後會埋在地下，除非那是能走的地下層，還沒查。
+  - **規則**（mirage 220 m 實測）：地塊半寬 = 內容離地塊中心最遠的距離 + 34 m。POI 會讓到矩形外，但它的樹會往內伸約 30 m。`local.city-stamp-lot` 的 `lot.txt` 只有一個 `half`，地塊是正方形。
+  - **方案 A（建議）：大炮放地上**：
+    - 大炮組照 mirage 的做法整組移到大樓旁的空地。大炮空地約 30 × 40 m，控制台在大炮南邊 16 m。
+    - 放在遮雨棚外（+x 側）：內容 x −46～81、z ±35。內容中心要放在地塊中心，所以大樓在地塊座標 x −17。
+    - 半寬 63.7 + 34 ≈ 98：`half 98`，196 × 196 m，比實測過的 220 m 小。
+  - **方案 B：大炮放頂樓屋頂**：
+    - 內容只有大樓，半寬 46.3 + 34 ≈ 81：`half 81`，162 × 162 m。
+    - 但上去要靠電梯傳送 mod，每個人都要裝；沒裝的人上不去。
+  - **兩個方案都要實機確認的**：
+    - （不用考慮）母艦：使用者確認母艦在遊戲邊界外，跟大樓不會碰到，只要管印模佔地。
+    - 224 m 高的 unit 會不會被距離或包圍盒裁掉、陰影對不對。
+    - 大廳的出入口：BF4 大廳玻璃是可破壞的。HD2 碰撞如果照外觀網格做，大廳就進不去。入口窗戶（`entrance_windows`）不做碰撞，就能從玻璃牆走進大廳搭電梯。
+  - **座標**：印模座標是水平 x、y，BF4 的 z 換成印模的 y，方向跟 mirage 一樣在 `build_city_stamp.py` 處理。
+- **城市印模建置（2026-12-05，方案 B：大炮放屋頂；已建好，未安裝、未實測）**：
+  - **glb**：`python -I scripts/build_siege_glb.py`（預設讀 `extracted_bf4/assembled/`，寫到 `extracted_bf4/`）。
+    - 外觀 `extracted_bf4/glb/maps/mp_siege_tower/world.glb`：84 個物件 × 材質共 177 個 primitive、31,066 面、46 個材質、41 張圖（uri 相對路徑），1 MiB。每個 primitive 都有 UV 和法線，最大 4,506 頂點。座標跟 OBJ 一樣（Y 朝上，範圍 x ±46.3、y −7.9～224.3、z ±35.2）。
+    - 顏色圖 46 張直接複製；法線 34 張從 BC5（只有 XY）重建 Z 存成 `*_normal.png`（檔名要含小寫 normal，`remake.materials` 只收這種）；9 張平面預設法線（`NormalmapDefault_N`、`DefaultNormal_N`）不用，材質用父代的。
+    - 碰撞 `extracted_bf4/physglb/maps/mp_siege_tower/world_physics_physics.glb`：83 個 node（每個 OBJ 物件一個，三角照抄），30,758 面，44 MiB。`entrance_windows`（大廳玻璃）不做，所以大廈進得去。node 名稱用 `physics_group_concrete / metal / wood / glass`，`remake.hd2_material` 靠名稱對 HD2 物理材質（glass 沒有對應，變 concrete）。
+    - BF4 和 glTF 的左右手：還沒確認。招牌文字（`T_WoodPatternChinese_01` 的窗板）會不會左右相反，要看遊戲裡的樣子。
+  - **`remake.MAPS["siege"]`**：`root="extracted_bf4"`、`map="mp_siege_tower"`、`name="content/bf4/mp_siege_tower"`、`tag="bf4_mp_siege"`、`terrain="all"`、`lift=0`、`tex_max=2048`、`nrm_max=1024`、`stamp="city"`、`cannon_at=(-1.0, -12.0)`，沒有 skip。
+    - 新設定 **`floor_z`**：直接指定地面高度（glTF y，這裡是大廳地面 0）。`remake.frame()` 有 `floor_z` 就不再用「最常見的柱頂」當地面（這棟會選到 220 m 的屋頂，整棟往下沉）。`to_hd2` 後大廳地面在 z 0.2（FLOOR_LIFT）。
+    - 座標：中心 (−0.02, −0.37)，範圍 x ±46.25、y ±34.83。HD2 (x, y) = (glTF x, −glTF z)，所以 glTF 的 +z 是 HD2 的南邊（y 負）。
+  - **屋頂量測**（`remake.layers()` 的最高層，HD2 座標）：
+    - 南半 (y −29～−10)：平的屋頂 z 220.5，x −25～29。這是 `m_Skyscraper_ConcreteTile_01`。
+    - 北半 (y −9～+9)：x −25～9 是 skybar 內部（210～215，低 5～10 m），x 9～29 是 215 的平台。
+    - 更北 (y 10～29)：z 220.9 的平台（女兒牆內圈）。
+    - 屋頂南緣 y −28.5。控制台在大炮南邊 16 m，所以大炮放 (−1, −12)：`floor_at` 220.70，控制台 (−1, −28) 220.70，都還在屋頂上。
+  - **建置**：`python -I scripts/build_city_stamp.py siege` → `build/city-siege/`（24 秒，`read back OK`）。日誌 `build/siege_glb.log`、`build/siege_build.log`。
+    - 碰撞：83 個 mesh、30,703 面（55 個退化面丟掉）→ 3 個 mesh shape（concrete 12,003、metal 8,250、wood 10,450 面），1 個碰撞 unit。
+    - 外觀：1 個 unit、46 個材質、GPU 2 MiB。貼圖 2048（部分 1024），法線 1024。
+    - 兩個 patch 各 138 個資源：主檔 2 MiB、GPU 208 MiB。比 mirage（196 MiB）大一點，因為貼圖用原尺寸。
+    - c7ce：8 個炮組移到 (−10.9, −12.2, 220.7)，2 個我們的，151 個下沉。5a54：(−0.4, −13.1, 220.7)，204 個下沉。
+    - 炮組裡的兩個鎖（`b18c84d2`、`c6f7a29c`）落在炮北邊 5 m、z 213（炮地下 7.6 m）。mirage 也是埋在地下 7.6 m，所以照 mirage 的做法沒動；但這裡那個位置是 skybar 的室內（y −7），不是實心地下。實測要留意。
+    - 讀回 pack 檢查過：視覺 unit 的 MeshInfo 包圍盒 (−46.25, −7.74, −34.83)～(34.83, 46.25, 224.54)、半徑 226.86，涵蓋整棟（遊戲會不會另外按距離裁掉，只能實測）。碰撞 unit 3 個 actor（kind 3 mesh，材質 concrete / metal / wood，filter `f2760503`）。兩個 level 裡我們的放置：視覺在地塊中心 z 0、碰撞 z −30（`COL_SINK`）、炮組 z 219～229。
+  - **安裝前要知道的**：
+    - 遊戲 mods 裡已有 `zz.mirage-city`（`build/city-mirage` 的複本）。兩個 pack 改寫同樣的 c7ce / 5a54 level，**不能同時裝**：裝 siege 前要把 `zz.mirage-city` 拿掉。
+    - `local.city-stamp-lot/lot.txt` 現在是 `half 110`（mirage 用）。siege 只要 `half 81`，但 110 也能用（多清周圍城市）；改 81 的話 mirage 會放不下。兩個印模共用這個值。
+  - **已安裝（2026-12-05 20:53，未實測）**：`build/city-siege/` 複製到 `F:\Game\A\HD2\HellForgev5\mods\zz.siege-city\`（6 個檔，雜湊核對過），資料夾沒有 `hellforge-mod.json`，啟動器會把它當成資料包 `pack.zz-siege-city`。
+    - 啟動器的 mod 清單在每個 session 的 `logs/sessions/<id>/session-mods.json`（`pack.*` 是資料包，`loader=False`；有 DLL 的才是 `loader=True`）。12-05 20:21 那次 `zz.mirage-city` 和 `local.city-stamp-lot` 都**沒啟用**（17:53 那次還有），所以 mirage 資料夾留著沒動，直接裝 siege。
+    - 要啟用 siege：在 HellForge 啟動器的 Mods 清單勾 `zz.siege-city`（和 `local.city-stamp-lot`）；**不要同時勾 `zz.mirage-city`**。
+  - **還沒做**：安裝、進遊戲實測（要先問使用者）。要確認：224 m 的 unit 會不會被裁掉、增援能不能落在屋頂、大廳進不進得去、招牌左右、炮組在屋頂上能不能操作。
+
+## 11 級野外地塊放大（2026-12-06）
+
+### 本輪範圍與狀態
+
+- 只改登記佔地的輸入檔，並加唯讀量測。不設計目標，不強制任務組。
+- 原始碼升到 local.darkfluid-port 1.3.2。MakeShape、PlaceItems、ObjectivesDetour 與 1.3.1 完全相同。
+- +0xD8 外接半徑仍用 ICBM 範本的約 49.7 m。+0x60 難度位元、TCS 的 24 m 間距、h+0x60 旋轉類型都不改。
+- 1.3.1 的 circle 行仍可用。新增的 # tcs source/lot/platform 註解只供記錄，不會加入矩形或改形狀。
+- 沒加 square 語法。統一由 Python 產生 circle，避免 C/Python 兩套算法不一致。
+- 建置成功：使用安裝內既有 CLI、SDK 20、Zig。將 SDK/工具複製到工作區 iceworld/build/tcs-area-1.3.2，再建置其中的 mod；沒有下載。
+- 建置輸出：iceworld/build/tcs-area-1.3.2/mod/darkfluid_port.dll，183,808 bytes。CLI 原始輸出在同層的 build-cli.log。
+- 離線測試 8 項通過。涵蓋四份實際檔案、float32 讀回、偏移中心、極小地塊的大座標精度、平台、隨機尺寸、非法值、CLI。
+- **尚未安裝。** 本工作階段只允許寫工作區，不能寫 F 槽安裝目錄。F 槽仍是 1.3.1，tcs_area.txt 仍是原本 dust2 的 35 圓。四份新檔只在工作區與離線建置資料夾。
+- 安裝前的程序檢查沒有 helldivers2.exe。1.3.1 已備份到 iceworld/backup/local.darkfluid-port-1.3.1/；既有備份不覆寫。
+- iceworld/tcs_area_dust2.txt 與安裝中的 tcs_area.txt 均未改，SHA-256：6a661a3065df43358b816dd8b69b1a6acddc25fb962857288642b9ce3bd74a14。
+- 沒改 hellforge-mods.json、其他 mod、遊戲檔案。沒裝 Complex Operations。沒啟動遊戲，未做實機或多人驗證。
+
+### 佔地檔與產生方式
+
+- 工具：iceworld/scripts/make_tcs_area.py。僅 Python 3 標準庫。
+- 每個小矩形用外接圓蓋住。圓心先轉成檔案小數與 float32，再用四角最遠距離加約 1 mm 餘裕決定半徑。
+- 四角都在圓內，整個矩形就都在圓內。覆蓋率是幾何證明，不是取樣推估。
+- 最多 64 圓，每圓 0 < r < 400 m。超出預算、非有限值、反向矩形會拒絕，不寫不完整檔。
+- --center X Y 偏移方形中心。--platform XMIN YMIN XMAX YMAX 是印模絕對座標，不隨中心自動平移。
+- 平台完全在方形內就不另加圓。否則兩塊共用 64 圓預算。
+- 四份交付檔都要求保留既有 dust2 南側平台：原範圍 x -86..6、y -192..-105，四邊加原測試的 15 m，得到 x -101..21、y -207..-90。只保護既有平台地形，不移動物件、不改目標。
+- 220/400 m 檔含這塊額外平台。600/900 m 方形已包住它，不需額外圓。220 m 若只做純方形，會蓋不到 y=-192 的平台，不能把平台問題誤認為方形放不下。
+
+| 檔案（iceworld/） | 方形邊長 | 圓數 / 格子 | 方形及平台覆蓋 | 最大外溢 m | 圓聯集外框 xmin,ymin,xmax,ymax（m） |
+|---|---:|---|---:|---:|---|
+| tcs_area_lot110.txt | 220 m | 64；方形 7×7、平台 5×3 | 100% | ≤10.803003 | -116.510714, -210.503000, 116.510714, 116.510714 |
+| tcs_area_lot200.txt | 400 m | 64；方形 7×7、平台 3×5 | 100% | ≤11.836575 | -211.836575, -218.761003, 211.836575, 211.836575 |
+| tcs_area_lot300.txt | 600 m | 64；8×8 | 100% | 15.535000 | -315.535000, -315.535000, 315.535000, 315.535000 |
+| tcs_area_lot450.txt | 900 m | 64；8×8 | 100% | 23.301003 | -473.301003, -473.301003, 473.301003, 473.301003 |
+
+- 外溢是離要求形狀的最大歐氏距離。單一方形是精確值；方形加平台列的是各自矩形外溢的最大值，作為聯集的保守上界。
+- 若只以主方形為準，不把保留平台算入目標，220 m 檔最大外溢約 100.503000 m，400 m 檔約 18.761003 m。這是既有平台向南伸出，不是主方形覆蓋不足。
+- 900 m 的主方形半寬 450 m，對約 830 m 地圖每側留 35 m，符合「最遠內容 +34 m」的起點。這不是遊戲已放得下的證明。
+
+重產全部檔案：
+
+```powershell
+110,200,300,450 | ForEach-Object {
+    python -I iceworld/scripts/make_tcs_area.py --half $_ --platform -101 -207 21 -90 --output "iceworld/tcs_area_lot$_.txt"
+}
+python -I iceworld/scripts/test_make_tcs_area.py
+```
+
+自訂偏移與平台，例如：
+
+```text
+python -I iceworld/scripts/make_tcs_area.py --half 450 --center 20 -30 --platform -101 -207 21 -90 --output iceworld/build/tcs_area_custom.txt
+```
+
+### 安裝（2026-12-06 18:48 已裝好）
+
+- **已安裝 1.3.2**：在 Claude 這邊執行腳本。第一次執行時，Windows PowerShell 5.1 把沒有 BOM 的 UTF-8 manifest 當成 ANSI 讀，中文亂碼，ConvertFrom-Json 失敗。這一步在任何複製之前就停了，沒有改到東西。腳本的兩處 Get-Content 加上 -Encoding UTF8 之後重跑成功。HellForge CLI 建出 179 KB 的 DLL（temp/mod-builds/local.darkfluid-port/27bf962088f715f9），裡面有 1.3.2 的日誌字串。tcs_area.txt 仍是 dust2 的 35 個圓，四份 lot 檔放在旁邊，還沒換上。
+- 腳本：iceworld/scripts/install_tcs_area_132.ps1。
+- 腳本在備份、寫入與 CLI 建置前都檢查遊戲已關閉。有程序或查詢失敗就停止，不終止遊戲。
+- 只複製專案 src、1.3.2 manifest、四份 inactive 佔地檔到指定 local.darkfluid-port。保留 tcs_area.txt，複製前後與建置後檢查雜湊。
+- 若 1.3.1 備份尚不存在才建立。已是其他版本就拒絕冒充 1.3.1 備份。
+- 本機 CLI 在單獨的專案路徑建置時回報「The mod SDK was not found above ...」，不是 C 編譯失敗；把既有 SDK/工具複製到工作區建置根目錄後，CLI 已建置成功。
+- 在有安裝目錄寫入權限的 PowerShell 執行：powershell -NoProfile -File iceworld/scripts/install_tcs_area_132.ps1。
+- 安裝腳本最後使用：F:/Game/A/HD2/HellForgev5/app/cli/HellForge.Cli.exe build-mod --mod F:/Game/A/HD2/HellForgev5/mods/local.darkfluid-port。
+
+### 量測欄位：已靜態核對與候選
+
+- 本機沒有拆分後的 difficulty_maps.c / internals-difficulty.md。改查同構建的離線 game-25480438.bin，以及本機 HellForge 原始碼快照 work/hellforge_upstream_20261025/native/mod-loader/difficulty.c、docs/internals.md。沒有抓遠端檔案。
+- **已靜態核對，不等於本版已實機驗證：**
+  - pass+0x18 是 lg。pass+0x58 指向 generator。F285B0、F7CC0E/F7CC12 都有直接讀寫證據。
+  - gen+0x19B0EA 是失敗旗標，u8。Spread 前後都讀；255 表示未知，不當作成功。
+  - lg+0xF954 是 u32 重試次數。F285B4 直接 inc。
+  - lg+0xF958 是 u64「第一次失敗流程名稱」指標，**不是另一個計數器**。F285CC 寫入 entry+0x1988 的值。只記錄指標，不解參考它。
+  - lg+0xF9 是難度 u8。lg+0xF950 是預覽標記 u8（HellForge 診斷的用法）。
+  - [lg+0x2DE0]+0x1D 是 HellForge 診斷讀取的 generator map_type u8。記原始值；尚未把各值與所有地圖類別逐一實測對照，不直接等同登記項目 +0x190 的類型值。
+  - lg+0x2D70 / +0x2D74：可玩 / 邊界半徑，乘 1024 才是公尺。
+  - lg+0x2D78 / +0x2D7C：fade / disk，乘 1024 才是公尺。不是可玩半徑。
+  - lg+0x2D80：scale；+0x2D84 / +0x2D88：產生矩形的 low / high；+0x2D8C：disk+1 公尺，不是可玩半徑。
+  - 原始 8 個 u32 都輸出十六進位，避免浮點語義錯判。依本機 HellForge 公式，標準 2x 候選預期：playable 約 778.24、border 952.24、fade 1009.24、disk 1022、disk_plus_1 1023 m。以當場讀值為準，不把公式硬套到所有地圖。
+- **擺放記錄已追到，但世界姿態仍是候選：**
+  - Spread rcx+0x98 是 location 陣列，[rcx+0xD8] 是數量，stride 0x108。F7C34F、F7C3D8、F7C5E1 有證據。不硬編碼 HellForge 會搬動的 block 陣列位移。
+  - location+0x98 是 placement；placement+0x90 是 LocationStampInfo，item+0x08 是鍵。只篩選 TCS-A 465af3d39ab42964、TCS-B 004f0e2fc6bcdb32。
+  - placement+0x00/+0x04 是 Spread 寫入的 XY；+0x08 傳給形狀計算當角度。記錄原值、float32 bits、記錄索引與指標。
+  - **候選，未實機核實：** XY 的世界單位/軸向、減 (1024,1024) 作中心平移、角度弧度/正負/零向、後續流程是否再改姿態。所有換算行都標 CANDIDATE，沒有輸出 PASS/FAIL。
+  - 沒新增位置掛鉤。只在既有 Spread hook 回來後讀結果。失敗或不可讀就記 unavailable，不把殘留記錄當成有效擺放。
+  - corner_excess = 四個轉換後角點最遠距離 − 當場可玩半徑。每個宣告方形/平台與整體 circle_aabb 各一行。
+  - footprint_excess = 各圓轉換後「圓心距離 + r」最大值 − 可玩半徑。≤0 才代表整個圓聯集在圓形可玩區內，前提仍是候選姿態正確。
+  - circle_aabb 包含空白角落，可能比實際聯集更嚴。lot/platform 看要求的地塊；footprint_excess 看圓聯集。這些值都不證明地形已整平或撤離可操作。
+
+### 當場日誌與逐級驗收
+
+- 每次換檔必須完整關閉遊戲，再把指定檔案複製成 local.darkfluid-port/tcs_area.txt，重新啟動。只回艦不會重讀；不可產生途中改記憶體。
+- 兩個 TCS 站都套用同一份佔地。所有玩家要用同版本、同一份檔案；本輪先房主測。
+- 選 11 級野外關閉 TCS，使用既有 dust2 pack。不要換任務目標或任務組來讓大地塊硬過。
+- 每級建議 3～5 個種子。記下 session id、檔名、重試次數、兩站結果；先過一級再換下一級。
+- 日誌：F:/Game/A/HD2/HellForgev5/logs/sessions/<id>/game/mod-local.darkfluid-port.log。
+- 尋找下列固定前綴（省略處為當場數值）：
+
+```text
+1.3.2 (read-only TCS lot measurements:
+tcs area active: file=tcs_area.txt source=tcs_area_lot110.txt circles=64 extent xmin/ymin/xmax/ymax=(...) declared_rects=2
+shape: Deactivate TCS site A (271dd): 64 circles
+shape: Deactivate TCS site B (e3319): 64 circles
+tcs measure gen=... spread=...: ... difficulty=11 map_type=... preview=0 ... retry=...->... failed=0->0 ...
+tcs radii gen=...: lg+2D70..2D8C raw=...
+tcs radii gen=...: readable=1 playable=778.240 border=952.240 ...
+tcs pose gen=... key=... ... raw_xy_angle=(...) bits=... CANDIDATE
+tcs world gen=... key=...: candidate_xy=(...) distance=... CANDIDATE
+tcs fit gen=... key=... bounds=lot: ... corner_excess=... m CANDIDATE
+tcs fit gen=... key=... bounds=platform: ... corner_excess=... m CANDIDATE
+tcs fit gen=... key=...: footprint_excess=... m CANDIDATE
+tcs positions gen=...: matched=... ... NOT final generation/terrain/extraction success
+tcs retry gen=... ... retry=...->... failed=...->1 ... (generation NOT accepted)
+```
+
+- tcs measure 每個 generation/level/retry 組合一筆，不受舊 spread pass「前 40 次、之後每 25 次」的取樣限制。
+- tcs retry 記其他流程發出的重試要求，包含 Spread 之後失敗的流程。它和下一代的 retry 值一起用來辨認持續重生。
+- read_mask 前後各一個。bit 1=level、2=generator、4=difficulty、8=map_type、16=radii、32=retry、64=first_failure_ptr、128=failed、256=preview；全可讀為 0x1ff。缺 bit、255、unavailable 或 matched=0 都是未知，不算通過。
+- preview=1 是預覽，不是已進入任務。只看失敗旗標 0->0 也不能宣稱整張地圖成功。
+
+| 次序 | 換成 tcs_area.txt 的來源 | 本級通過條件 | 本級失敗或保留 |
+|---|---|---|---|
+| 1：220 m | tcs_area_lot110.txt | 11 級野外可進入；兩站主方形與既有平台在可玩區；方形與平台下地形整平；既有撤離可用 | 持續重生、平台被地形埋住、地塊越界、撤離不可用 |
+| 2：400 m | tcs_area_lot200.txt | 同上，改驗半寬 200 m，平台延伸也要驗 | 不因 220 m 已過就省略兩站或不同種子 |
+| 3：600 m | tcs_area_lot300.txt | 同上，改驗半寬 300 m；平台已在方形內 | 單站成功不代表另一站或其他印模未被擋掉 |
+| 4：900 m | tcs_area_lot450.txt | 同上，改驗半寬 450 m；量測上海約 830 m + 邊緣餘裕的地塊可行性 | 放不下就回退 600 m，保留失敗 session，不改 +0xD8 或任務組 |
+
+- 持續 failed=0->1、tcs retry 上升且始終無法進入，是產生失敗。單次重試後成功進入，記次數，不直接當成無限重生。
+- 姿態核實後，兩站 lot/platform 的 corner_excess ≤0 才是角點在可玩半徑內；footprint_excess ≤0 是較完整的整個佔地檢查。
+- 姿態未核實前，負值只能作候選線索。必須遊戲內量兩站相對地圖中心的位置/朝向和邊界，不能只憑候選負值宣稱通過；正值也先排除座標假設錯誤。
+- 地形整平與撤離可用目前沒有可靜態確認的完成欄位。本輪不新增未驗證掛鉤；必須實機目視與實際撤離操作，跟對應 session 日誌一起記錄。撤離原有遊戲日誌只能作輔助，沒有新行就不代表不可用。
+- 回退：關遊戲，把原本 tcs_area_dust2.txt 複製回 tcs_area.txt。不要在本輪刪除或切換其他 mod。
+
+### 實測結果（2026-12-06）
+
+- **220 m（session c0cad807）**：1.3.2 有載入，`source=tcs_area_lot110.txt circles=64`。11 級野外第一次就產生成功（retry 0->0、failed 0->0），可玩半徑 778.24 m。整平範圍跟 dust2 吻合（220 m 本來就跟 dust2 差不多大）。
+- **900 m（session aee53a6e）：成功。**
+  - `source=tcs_area_lot450.txt`，難度 11，第一次就產生成功，沒有任何重生。
+  - TCS 印模 raw (1024,1024) = 世界中心。地塊四角最遠 636.4 m，可玩半徑 778.24 m，還有 141.8 m 餘裕。
+  - 使用者截圖：戰況板上印模在地圖正中央；站在 dust2 邊緣看出去，整平的平地一直延伸到地平線附近，POI「特殊地點」在 446 m 外，第二目標「徹底摧毀變異巢穴」也正常出現。
+  - 撤離點是印模自帶的（平台上），不受佔地放大影響。
+- 同一個 session 每次都會先產生兩張別的地圖：map_type 2 / 661.5 m / scale 1.7，以及 map_type 0 / 223.7 m（matched=0），之後才是任務本身。推測是預覽或星球資料，跟 TCS 無關。
+- 結論：11 級野外 TCS 任務的印模固定放在地圖中心（兩個種子都是），900 m 見方的地塊放得下。上海（約 830 m）可以走這條路線，不需要 Complex Operations。
+- 還沒驗證：多個種子都在中心（目前 2 次）、撤離實際操作、怪物在大平地的生成和尋路。
+
+## GMod 上海之圍（gm_bf4shanghai，2026-12-06）
+
+### 範圍與交付
+
+- 來源是本機 Workshop 3814870430 的 `gmpublisher.gma`。原地圖 wsxfk1918；重新上傳 Nanawoakari。Battlefield 4 素材 © EA/DICE。**僅供私人測試，禁止再散布或上傳。**
+- 不下載、不寫入 F 槽、不安裝、不執行遊戲。Claude 接手驗收與安裝。沒有更換既有地圖輸出，也沒有改 +0xD8、目標結構或任務組。
+- 前段新增 `scripts/gmod_source.py`、`gmod_glb.py`、`gmod_shanghai.py`。後段沿用 `remake.py`、`build_tcs_iceworld.py`、`cms.py`、`package.py`。上海專用分支不改舊地圖材質對應。
+- 資產只放在忽略目錄 `extracted_shanghai/`、`build/`、`dist/`。程式與文件不含原始資產。`iceworld/.gitignore` 已列出這些目錄。
+- 交付 `dist/Shanghai-v1.zip`。只有 `zz.shanghai-tcs` 的六個資源檔、獨立佔地檔、驗證 JSON、130 筆門／按鈕 TSV、安裝說明。**不附其他版本的 darkfluid-port，也不附 host-ops。**
+
+### 前段格式與重跑
+
+- GMA v3：2950 個檔案。串流抽取並核對各檔 CRC32；完成清單可續跑。拒絕絕對路徑和跳出目錄的路徑。原 GMA 不變，抽出的內容從不執行。
+- VPK v1/v2：讀 preload、內嵌資料與分段 archive，核對 CRC。只讀取 GMod／Source 基礎內容，不解開到遊戲資料夾。
+- BSP v20：頂點、邊、有號 surfedge、面、平面、texinfo／texdata、brush／brushside、model／entity、node／leaf、displacement、sprp game lump、pakfile ZIP。支援 lump LZMA。此圖 2862 實體、1049 brush models、8056 brushes、5425 static props、161 displacements。
+- 道具：MDL／VVD／VTX 的 LOD0、body parts、bodygroups、skin 材質；PHY 的 VPHY／IVPS convex ledge tree。此 GMA 的 MDL 44／48／49 分別 2／213／225 個。使用靜態生成位姿，不搬骨架動畫與遊戲邏輯。
+- VTF：最大 mip；按 7.x header 與 resource offset 取資料。支援 DXT1／3／5、BGRA8888、BGR888、RGBA8888、I8／IA88 等。原包 530 張：DXT5 316、DXT1 191、BGRA8888 22、BGR888 1；版本 7.0／7.1／7.2／7.4／7.5。
+- VMT：KeyValues、patch include／replace／insert、basetexture、bumpmap／normalmap、translucent／alphatest、surfaceprop。WorldVertexTransition 按 displacement vertex alpha 烘兩張基底，44 塊；不是把第二層直接丟掉。
+- 查找順序：BSP pakfile → GMA → GMod／Source loose files → 8 個已掛載 VPK。成功來源記在 `report.json`；負查找清單包含候選路徑，不等於全部是實際缺件。
+- 中間格式與 Source2Viewer 相同：外觀 `glb/maps/gm_bf4shanghai/world.glb`，碰撞 `physglb/maps/gm_bf4shanghai/world_physics_physics.glb`。軸向 Source `(x,y,z)` → glTF `(x,z,-y)*0.0254`，後段再轉 HD2 `(x,-z,y)`。索引拆成 u16；Source 順時針面轉成 glTF 正確朝向。
+- PNG 與模型 prototype 重用。轉換記錄程式／BSP／door_skip 指紋。`gmod_cache.py` 只替上海快取 CMS 產物，包含內容雜湊與損壞檢查。中斷後不必重做已完成的貼圖與碰撞壓縮。
+- 本圖特例：brushside 的 dispinfo 全為 0，不能把它當成「有 displacement」而刪光 brush。disptri tag 有 0／2／6，不能只收 tag & 1。face plane 已定向，不能再用 side 反一次法線。
+
+在 `iceworld/` 執行；只用 Python 標準庫、numpy、Pillow、lz4：
+
+```text
+python -I scripts/gmod_shanghai.py extract
+python -I scripts/gmod_shanghai.py survey
+python -I scripts/gmod_shanghai.py convert
+python -I scripts/make_tcs_area.py --half 450 --center 0 -43 --output tcs_area_shanghai.txt
+python -I scripts/test_gmod_source.py
+python -I scripts/build_tcs_iceworld.py shanghai
+python -I scripts/verify_shanghai.py
+python -I scripts/package.py shanghai Shanghai-v1
+```
+
+### 比例證據
+
+- 基礎模型 `props_c17/oildrum001`：VVD 高 45.000001 units，PHY 原始高度 1.143000033 m。相除得到 **0.025400000175 m/unit**；不是由可疑的世界外框猜比例。
+- Frosty 原始 BF4 塔身，取高於 30 m 的主體：71.6578 × 69.1592 m，最高點離大廳 224.3351 m。完整 OBJ 的底座／附樓比塔身寬，不能拿完整 bbox 當塔寬。
+- GMod C 塔最高 8669 units，主街 192 units；相差 **215.3158 m**。比 BF4 原塔約矮 4%，符合重新搭建的地圖，不強行改全圖比例。
+- 實際電梯門高 110 units = **2.794 m**，轎廂約 156 units = 3.9624 m。這張圖的門本來偏大，不能硬套一般 2.0–2.4 m 的門高反推縮放。
+
+### 排除與碰撞
+
+- sky_camera：leaf 7898、area 2、scale 16。以 leaf／brush 關係識別天空 area 2／4，再用空白帶 `z < -2000 units` 排除縮小場景；不把天空乘 16 搬回來。
+- 排除天空面 **2708**、天空 brush **153**、天空 prop **122**、天空 displacement **7**。另外排除工具面 **1424**、clip brush **204**、非實心 brush **23**、工具／體積實體 **12**。
+- 工具材質含 nodraw、skip、hint、trigger、clip、playerclip、npcclip、invisible、areaportal、occluder、toolsblocklight、skybox。player／monsterclip 不做碰撞，不補空氣牆。
+- 世界碰撞只收 CONTENTS_SOLID／WINDOW／GRATE 的實心 brush 面。可玩世界 bbox 為 units `(-16376,-15239,-512)..(15458,11565,8669)`。外側封圖筆刷有 **58** 個面裁切，其中 **15** 個裁空；不產生封口面或新邊界牆。
+- brush exact triangles **62178**；保留 displacement **154** 塊、**19712** 面；prop collision **2254189** 面。原始合計 **2336079** 面，後段去掉 **8091** 個退化面，最後 **2327988** 面。
+- prop 原型依 PHY convex solids、放置位置／角度／縮放寫入。**32 種模型、898 個實例**沒有 PHY，才改用可見三角網格；完整清單在驗證 JSON。沒有方塊近似。
+- **183 個 func_breakable_surf** 只畫玻璃、不做碰撞。**7 個 never-solid func_brush** 不做碰撞。原始 non-solid props **298** 個只畫外觀。
+- 水 **866 個可見 brush faces**、**3 個非天空 water brushes**；只畫表面，不做碰撞。水面 Source z=-118 units，印模 z=10.2076 m，離河床約 10.0076 m；沒有游泳／溺水或折射。
+- 不搬 127 盞 light、126 盞 light_spot。戶外只靠 HD2 太陽，室內可能偏暗。
+
+| 前段碰撞群組 | 來源 surfaceprop 例 | HD2 物理材質 | 最終面數 | CMS shapes |
+|---|---|---|---:|---:|
+| physics_concrete | concrete、model、porcelain、未細分表面 | concrete | 820876 | 64 |
+| physics_gravel | dirt、sand、grass、mud | gravel | 1005838 | 64 |
+| physics_metal | metal、chainlink、grate | metal | 341359 | 32 |
+| physics_stone | rock、brick、tile、glass | stone | 104512 | 8 |
+| physics_wood | wood | wood | 55403 | 4 |
+
+- 五組實際輸出的材質 hash 都由解碼核對，不是只改群組名稱。上海專用對應避免 gravel／stone 被既有字串規則降回 concrete。沒有使用 HD2 default。
+
+### 門、按鈕與靜態位姿
+
+- **98 門、32 按鈕**逐筆列在 `extracted_shanghai/doors_buttons.tsv`；ZIP 內為 `門與按鈕.tsv`。欄位含 Hammer ID、名稱、Source 原點、生成原點、印模公尺座標、spawnpos、parent、推測用途與 skip。
+- 預設 `MAPS["shanghai"]["door_skip"] = set()`。沒有為平台開門，沒有刻意跳過門。要跳過時填 Hammer ID 或 targetname，再轉換／重建。
+- **55 門原始開啟、43 門關閉**。保留移動方向、lip 距離、父物件帶來的生成位姿；沒有按鈕事件或升降功能。func_breakable 也不會被打碎。
+- 位置指實體原點／樞軸，不一定是門面中心。E 棟上門的樞軸可達印模 z≈335 m，但局部網格帶負偏移，實際門面約 z=150.8–153.6 m；不能用樞軸誤判多出一座高塔。
+
+| 推測控制區域 | 門 | 按鈕 | 名稱／定位方式 |
+|---|---:|---:|---|
+| B 棟電梯 | 7 | 3 | b_elevator_1；轎廂原點約印模 (161.26,-137.06,19.86) m |
+| C 塔六組電梯 | 58 | 20 | c_elevator_1..6；含 5／6 的第二上層呼叫鈕，區域 x=-11.05..33.43、y=-206.93..-159.13 m |
+| D 棟電梯 | 9 | 3 | d_ele／d_elevator_1，區域 x=-148.74..-145.33、y=-211.51..-207.31 m |
+| E 棟電梯 | 9 | 3 | e_ele／e_elevator_1，區域 x=-159.52..-156.10、y=-116.00..-111.81 m |
+| 建築入口／欄門等 | 13 | 3 | 含 c_bldautodr 與三個未命名按鈕；完整位置見 TSV |
+| 交通阻擋桿 | 2 | 0 | c_trafficpole，約 (138.10,-239.24,17.50)、(-112.58,-239.25,17.50) m |
+
+### 貼地、平台與佔地
+
+- 座標框架（公尺）為 `cx=-11.658279419, cy=-46.659780474, z0=-13.2048`。Source ×0.0254 後減去此框架；可玩世界置中，不把 3D 天空算進中心。
+- 主街 Source z=192 units = 4.8768 m；最低可走河床 z=-512 units = -13.0048 m。**lift=17.8816**，配後段 0.2 m 安全高度，河床在印模 z=0.2 m，主街與平台在 **18.0816 m**。
+- 最低乾地約 -216 units，現在在 z=7.7184 m。若忽略河床，lift 可改 10.3632，主街降到 10.5632 m，但河床會埋進地形 7.3184 m；本版不採用。植物根／PHY 最低點 z=-1.8683 m，不把根部當可走地面。
+- 平台 **92 × 84 m**：x=-46.0003..45.9997，y=-429.4571..-345.4571，z=18.0816。`platform_x=-11.6586` 是來源公尺，`platform_rise=0`、`platform_overlap=-2`。在南緣外隔 2 m；不加坡道，靠重新部署。
+- 平台採本圖 `battlefield/4/mp_shanghai/street/street_cobblestone`，新增在 `PLATFORM_MATERIALS` 尾端。電池列中心約 (0,-360.4571,18.0816)，蟲卵 (-26.0003,-385.4571,18.0816)，撤離點 (7.9997,-401.4571,18.0816)。沿用原有目標結構。
+- 外觀水平範圍 x=±404.2921、y=-343.4571..340.4362，約 **808.584 × 683.893 m**。加平台及 35 m 餘裕，至少需要 x=±439.2921、y=-464.4571..375.4362。
+- `tcs_area_shanghai.txt`：**900 × 900 m**，中心 **(0,-43)**，範圍 x=±450、y=-493..407；64 圓，半徑 **79.551003 m**。未偏移的 900 m 正方形會少南側餘裕 14.4571 m，所以只移動佔地中心，不移地圖。
+- 64 圓按 float32 逐格角點核對，完整覆蓋。正方形最遠角 **667.4946 m**，整個圓聯集最遠 **667.5898 m**，均小於可玩半徑 **778.24 m**；圓聯集仍有 **110.6502 m** 餘裕。半徑均小於 400 m。
+- 今天既有 900 m 置中佔地已實測成功、印模在世界 (1024,1024)。**上海內容及 (0,-43) 的新佔地偏移只做離線幾何檢查，還沒進遊戲。**
+
+### 外觀、貼圖與建置數字
+
+- 外觀 **5127220 面、5983922 個放置後頂點、7540 個節點**。493 材質槽含 44 組 WVT 烘焙；同一貼圖可重用。拆成 **9 個 visual units**。
+
+| visual part | 頂點 | 材質 | GPU bytes |
+|---|---:|---:|---:|
+| 0 | 31690 | 64 | 1551664 |
+| 1 | 586505 | 64 | 28904512 |
+| 2 | 1147146 | 64 | 57136560 |
+| 3 | 35125 | 64 | 1696448 |
+| 4 | 1099706 | 64 | 54648048 |
+| 5 | 1198928 | 31 | 59334912 |
+| 6 | 597966 | 64 | 29386768 |
+| 7 | 1048191 | 64 | 49985952 |
+| 8 | 238665 | 12 | 11411136 |
+
+- 每個 visual unit ≤120 萬頂點、≤64 材質。visual GPU 合計 **294056000 bytes**。全包 GPU（含貼圖）**772511104 bytes = 0.719457 GiB**，低於約 2.5 GB 預算。六個建置檔合計 **955144436 bytes = 910.897 MiB**。
+- 碰撞 **172 shapes、58 units**，每 shape ≤20000 面，每 unit ≤3 actors。後段最後輸出 **`read back OK: 1396+1 resources`**。
+- 使用並解碼 **450 張不同 VTF**：顏色 364、法線 86；**107 張縮小**。顏色最大 1024、法線最大 512，完整 mip。另烘 44 組 displacement 混合圖。
+- 沒有缺少正在使用的 VMT／顏色貼圖。唯一法線缺件是 `battlefield/4/mp_shanghai/cranes/t_crane_02_d` 的 `$bumpmap` 值為 DEL (0x7F)，已用平法線替代。
+- 唯一缺模型為 `models/props_blackmesa/light_lowprofile01.mdl` 缺 VVD，**259 個實例**不畫也不碰撞。已找過 pakfile、GMA、loose GMod／Source、8 個 VPK；不下載替件。
+- VPK 清單：garrysmod 的 fallbacks、garrysmod；sourceengine 的 content_cstrike、content_hl2、hl2_misc、hl2_sound_misc、hl2_sound_vo_english、hl2_textures。完整路徑與查找結果在驗證 JSON／report.json。
+- `cranes/crane_small.mdl` 原配 PHY checksum 2150284445，MDL checksum 3998749509 不同。保留原包 PHY，沒有偷偷改成外觀或方塊；需實機看起重機碰撞是否吻合。
+- 23 個 MASK 材質走透明裁切；**17 個 BLEND 材質只作不透明近似**。水面、玻璃、貼花可能不如 Source。Shader proxy、envmap、光照貼圖與動畫未重現。
+- 缺 PHY 的 898 個道具含灌木與紙屑；可見三角形回退會保留卡片的碰撞範圍，透明部分不會自動挖碰撞洞。這部分要實機檢查阻擋，不宣稱已解決。
+
+### 離線驗收與待測
+
+- `scripts/test_gmod_source.py`：**21 項測試通過**。涵蓋 GMA CRC／安全路徑／續跑、VPK v1/v2、VTF header／mip／DXT、KV、座標／u16、brush／displacement、PHY、碰撞快取與材質分流。
+- `verify_shanghai.py` 透過 `cms_decode.py` 解回實際輸出 **172** 個 CMS。五組面數、包圍盒、材質 hash 都與 GLB 來源核對；按退化面差額記帳。
+- 每 shape 抽 96 個三角形，合計核對 **49536 個頂點**，允許面／頂點重排；最大頂點誤差 **0.002582 m**，低於 0.008 m 容差。逐組來源／解碼 bbox、每個 unit 預算、六檔 SHA256 記在 `build/shanghai_verification.json`。
+- 已完成建置、回讀、封裝。沒有安裝或實機測試；不把舊地圖／既有 900 m 成功當成上海通過。
+- Claude 安裝時沿用 `local.darkfluid-port 1.3.2`，先備份該資料夾的 `tcs_area.txt`，再以本包佔地檔覆蓋。啟用 skyeshade.hell-forge、local.darkfluid-port、local.host-ops-test、zz.shanghai-tcs；關其他 TCS 包及 zz.darkfluid-resources。11 級野外，F11 任務組 6 → #92。
+- 實機核對：第一次生成、900 m 地形整平、街道／河床／隧道／樓梯／屋頂、起重機與灌木碰撞、補給球與降落艙、門生成位姿、三座電池／一顆蟲卵／撤離、多人大廳與中途加入同步。原電梯不會動；回平台要重新部署。

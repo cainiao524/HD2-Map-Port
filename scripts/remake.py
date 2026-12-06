@@ -105,14 +105,59 @@ MAPS = {
                                 "urban_trees_branches03_medium_animated", "urban_trees_branches03_small",
                                 "wall_hole_diffuse"},
                    stamp="city", cannon_at=(59.0, -50.0)),
+    # BF4 MP_Siege (Siege of Shanghai) C-point skyscraper, made by build_siege_glb.py from the Frosty export
+    # (EA/DICE assets: local only, never published), in the city cannon stamps (build_city_stamp.py). 224 m tall, the
+    # lobby floor at glTF y 0, the roof (m_Skyscraper_ConcreteTile_01) at y 220.3 over x -31.5..29.1, z -28.1..28.2.
+    # The most common column top would be the roof (the floor slabs of ~50 storeys stack there), so floor_z names
+    # the ground outright: the lobby floor (glTF y 0). Collision: the tower's own triangles except the lobby's
+    # glass (build_siege_glb.NO_COLLISION), so the lobby can be walked into; nothing else to skip. Textures at
+    # their own size (2048, the concrete tiles 4096) as BF4 ships them. cannon_at: on the flat south half of the
+    # roof (HD2 y -29..-10, z 220.5); the north half is the sky bar's floor 5-10 m lower (y -9..9, x -25..9) and
+    # its terrace (x 9..29). The stamp's controller goes 16 m south of the cannon, and the roof ends at y -28.5,
+    # so the cannon stands at y -12. Players reach the roof by reinforcement / redeploy.
+    "siege": dict(root="extracted_bf4", map="mp_siege_tower", name="content/bf4/mp_siege_tower", tag="bf4_mp_siege",
+                  terrain="all", lift=0.0, tex_max=2048, nrm_max=1024, floor_z=0.0,
+                  skip=set(), skip_visual=set(), stamp="city", cannon_at=(-1.0, -12.0)),
 }
+# GMod gm_bf4shanghai, 2026-12-06: Source -> glTF (x,z,-y)*0.0254, then the unchanged TCS back end.
+# Scale proof: oildrum001 VVD height 45 units / PHY height 1.143 m = 0.025400000175 m/unit.
+# C tower: (8669-192)*0.0254 = 215.3158 m; the original BF4 tower is 71.6578 x 69.1592 x 224.3351 m.
+# The rebuilt map has oversized 110-unit lift doors (2.794 m); do not resize it to fit standard doors.
+# Sky_camera leaf 7898, scale 16: exclude sky areas 2/4 and geometry below -2000 units in the empty gap.
+# Excluded: 2708 sky faces, 153 sky brushes, 122 sky props, 7 sky displacements; 1424 tool faces,
+# 204 player/monsterclip brushes, 23 non-solid brushes, 12 tool/volume entities, 7 never-solid entities.
+# World solids are exact clipped brush polygons, without new boundary caps: 58 sides clipped, 15 emptied.
+# 183 func_breakable_surf entities and water (866 visible faces / 3 non-sky water brushes) are visual only.
+# Kept: 154 displacements, 6405 prop instances; missing light_lowprofile01 VVD skips 259 instances.
+# PHY is preferred; 32 missing-PHY model types / 898 instances use visual triangles, never boxes.
+# Five collision groups remain distinct: concrete, gravel, metal, stone, wood, not HD2 default.
+# 98 doors (55 initially open / 43 closed), 32 buttons: original spawn poses, no scripts or elevators.
+# door_skip accepts hammer IDs or targetnames; empty by default. No doors opened for platform access.
+# Main street z=192u=4.8768m, lowest walkable riverbed z=-512u=-13.0048m. lift=17.8816 puts
+# the riverbed at stamp z=0.2m and street at 18.0816m. Prop roots reach -1.8683m, not walkable floors.
+# Ignoring the riverbed would use lift=10.3632: street=10.5632m but bed=-7.3184m (rejected).
+# Map-centred visible bounds: x +/-404.292m, y -343.457..340.436m. Source frame centre (-11.65828,-46.65978)m.
+# Platform 92x84m, x -46.0003..45.9997, y -429.4571..-345.4571, z=18.0816m; 2m south gap, no ramp.
+# platform_x is in source metres, so -11.6586 centres it on the stamp. Ground: street_cobblestone.
+# 900m lot centred (0,-43), 64 circles r=79.551003: covers map/platform +35m, corner radius 667.4946m,
+# entire circle union <=667.5898m < level-11 wilderness radius 778.24m. This offset still needs game review.
+# Visual 5127220 triangles / 9 units (max1198928 vertices, 64 materials); colour1024/normal512, no lights.
+# Final collision 2327988 triangles / 172 shapes / 58 units; GPU 772511104 bytes total; read back OK.
+MAPS["shanghai"] = dict(root="extracted_shanghai", map="gm_bf4shanghai",
+                        name="content/gmod/gm_bf4shanghai", tag="gmod_shanghai", terrain="all",
+                        skip=set(), skip_visual=set(), door_skip=set(),
+                        floor_z=4.8768, lift=17.8816, platform_x=-11.6586, platform_rise=0.0, platform_overlap=-2.0,
+                        tex_max=1024, nrm_max=512, cutout=True, metal=False, lights=False)
+# 2026-12-06 Shanghai-v1 in game: metal=True (the HQ-v5 mode the user rejected: "outdoors too dark") made the far
+# view and shaded faces too dark; Source normal-map alpha is not roughness. v2 = metal=False, the accepted HQ-v4 look.
 # dust2 with every drawn texture at its own resolution (the user's highest-quality test, 2026-12-04): CS2's maps are at
 # most 2048 (colour 212 textures, normals 149; about 0.9 GB of BC3 with mips against 0.3 GB at 1024/512).
 MAPS["dust2hq"] = dict(MAPS["dust2"], tex_max=8192, nrm_max=8192, cutout=True, tint=True, skip_visual={"black_simple"},
-                       lights=True)   # metal=True (CS2 metalness and roughness): v5, darker outdoors; not used yet
+                       lights=True)   # never set metal=True: HQ-v5 experiment, rejected by the user (outdoors too dark); see SKILL.md
 # cutout: the glTF MASK materials (chain-link wire, window and door bars, plants, cards) are drawn alpha-cut with
 # the foliage material (iceworld_materials.FOLIAGE_*), so skip_visual keeps only black_simple; BLEND stays out.
 MAP = None
+FLOOR_Z = None
 
 
 def glb_json(path):
@@ -142,6 +187,8 @@ def configure(key):
     MAP_LIFT = c.get("lift", 0.0)
     FLOOR_LIFT = 0.2 + MAP_LIFT
     TEX_MAX, NRM_MAX = c.get("tex_max", 2048), c.get("nrm_max", 1024)
+    global FLOOR_Z
+    FLOOR_Z = c.get("floor_z")      # the map's main floor as an absolute glTF height, when the most common column top is not it
     global CUTOUT, TINT
     CUTOUT = c.get("cutout", False)
     TINT = c.get("tint", False)
@@ -173,8 +220,13 @@ def frame():
         g = np.concatenate([p["pos"] for p in ter])
         cx = (g[:, 0].min() + g[:, 0].max()) / 2
         cy = (-g[:, 2].min() + -g[:, 2].max()) / 2
-        _cache["frame"] = (cx, cy, g[:, 1].min())
         _cache["phys"] = prims
+        if FLOOR_Z is not None:
+            _cache["frame"] = (cx, cy, FLOOR_Z - FLOOR_LIFT)
+            print(f"  frame: centre ({cx:.2f}, {cy:.2f}), floor {FLOOR_Z:.2f} m (set by floor_z), "
+                  f"lowest point {g[:, 1].min():.2f} m")
+            return _cache["frame"]
+        _cache["frame"] = (cx, cy, g[:, 1].min())
         # the main floor = the most common column height over the map (the flat snow field, 2.9 m above the
         # lowest point); test 8 put the lowest point at z 0 and the whole map floated
         grid = heights(np.concatenate([to_hd2(p["pos"])[p["idx"]] for p in ter]))
@@ -406,6 +458,8 @@ HD2_MATERIALS = (("wood", "wood"), ("metal", "metal"), ("chainlink", "metal"), (
 
 def hd2_material(group):
     g = group.lower()
+    if MAP == "shanghai" and g in {"physics_" + material for material in ("concrete", "stone", "metal", "wood", "gravel")}:
+        return g.removeprefix("physics_")
     return next((m for key, m in HD2_MATERIALS if key in g), "concrete")
 
 

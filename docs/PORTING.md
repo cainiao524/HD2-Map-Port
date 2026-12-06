@@ -13,12 +13,14 @@
 | de_dust2 | CS2 的 maps/de_dust2.vpk | 432 萬面、238 種材質，5 個 unit | 42 萬面 → 32 個網格形狀、11 個 unit | `zz.dust2-tcs` | `dist/Dust2-v4.zip` |
 | de_dust2 最高畫質 | 同上，貼圖原解析度、透明裁切、色調、室內燈 | 11 個 unit，GPU 約 2 GB | 同上 | `zz.dust2-tcs` | `dist/Dust2-HQ-v4.zip` |
 | de_mirage（城市印模，地塊 220 m 實測成功） | CS2 的 maps/de_mirage.vpk | 見下方「城市印模」 | 12.3 萬面 → 12 個網格形狀 | `zz.mirage-city` | `dist/Mirage-City-v1.zip` |
+| gm_bf4shanghai（GMod；v1 實機能進任務但遠景太黑，v2 改 metal=False 待實測） | 本機 GMA，Workshop 3814870430；wsxfk1918／Nanawoakari，BF4 素材 EA/DICE | 512.722 萬面、493 種材質，9 個 unit；全包 GPU 0.719 GiB | 232.799 萬面 → 172 個網格形狀、58 個 unit，五種物理材質 | `zz.shanghai-tcs` | `dist/Shanghai-v1.zip`，私人測試，禁止再散布 |
 
 - 每個發佈包都有三樣東西：
   - 主 mod `local.darkfluid-port`：三個包都一樣，裝一次就好。
   - 這張地圖的地圖包。
   - 房主用的 host-ops-test。
 - 地圖包都改同一組 TCS 印模，所以一次只能啟用一個；跟暗流體的 `zz.darkfluid-resources` 也不能同時開。
+- **上海包例外**：不附其他版本的 `local.darkfluid-port` 或 host-ops。沿用已裝的 **1.3.2**；把獨立的 `tcs_area_shanghai.txt` 複製到該 mod 資料夾，改名 `tcs_area.txt`。900 m 佔地中心為 (0,-43)，64 圓；上海內容與這個偏移仍待 Claude 安裝後實機驗收。前段用 `scripts/gmod_shanghai.py`，後段沿用 TCS 管線，詳見 NOTES 的 2026-12-06 上海段落。
 - 轉出的地圖屬原作者（Valve、創意工坊作者），只放在本機，不上公開 GitHub。
 
 ## 做法
@@ -59,7 +61,7 @@
      - CS2 的燈實體裡在屋頂下的那些（dust2 19 盞），照位置、顏色搬過來；亮度 = 流明 / π × 3，範圍至少照得到正下方的地板（離地高度 × 2.5，最少 8 m）。只照 CS2 的範圍時，隧道吊燈只亮上半部。
      - 補光取代反彈光：每 4 m 一格，地板上方 20 m 內第一個面朝下，而且往 16 個方向、30° 仰角看有 75% 被地圖擋住，才放一盞暖色燈（dust2 104 盞）。只看「上方有東西」會在拱門、天橋底下放燈，室外到處是小光源。補光不跟時間變化。
    - 燈的座標：glTF (x, y, z) = CS2 (y, z, x) × 0.0254。
-   - 已知問題（還沒採用）：母材質的顏色槽是 BaseColorMetalMap，alpha 是金屬度；我們沿用 CS2 顏色貼圖的 alpha（多為 255），地圖被畫成金屬。`metal=True` 改填 CS2 的金屬度和粗糙度，但 HQ-v5 實測室外變得太黑，先維持 v4。
+   - 金屬度：一律用預設 `metal=False`（HQ-v4 的外觀，使用者接受）。`metal=True` 是被否決的 HQ-v5 實驗，室外和遠景太黑；上海 v1 誤開後也一樣，v2 改回。新地圖不要開。
 7. **放大印模佔地**（TCS，2026-12-05 實測成功）：
    - TCS 印模的佔地是一組圓（地形整平、外圍道具讓開的範圍），由 `local.darkfluid-port` 在載入時用 2024 年的圓建立，完全平坦只有約 140 m 見方。
    - `local.darkfluid-port` 1.3.1：mod 資料夾有 `tcs_area.txt`（每行 `circle x y r`，印模座標）就改用這些圓，兩個 TCS 印模共用。刪掉檔案恢復原狀。
