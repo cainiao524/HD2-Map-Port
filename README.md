@@ -21,9 +21,10 @@
 | `scripts/` | 建置腳本 |
 | `scripts/stamp_footprints.py` | 查印模的佔地（`generated_stamp_settings`）和登記（`generated_location_groups`）；`summary` 印出各類印模的總表 |
 | `docs/stamp_names_25480438.txt` | 印模鍵對照名稱（115 個，來自 FileDiver 雜湊表和前綴推測） |
-| `docs/tcs_area_dust2.txt` | dust2 用的 TCS 印模佔地圓（配 `local.darkfluid-port` 1.3.1 的 `tcs_area.txt`） |
+| `docs/tcs_area_dust2.txt` | dust2 用的 TCS 印模佔地圓（TCS 載入器資料夾裡的 `tcs_area.txt`） |
 | `screens/` | 研究中：在任務地圖放播自己影片的大螢幕（Bad Apple 測試；需要 RAD Video Tools 轉 Bink 2，還沒實測） |
 | `mods/city-stamp-lot/` | code mod 原始碼：載入後放大城市大炮印模登記的地塊（`lot.txt` 設半寬） |
+| `mods/tcs-stamp-loader/` | code mod 原始碼：TCS 印模（#92）載入器，從 `local.darkfluid-port` 1.3.2 抽出；登記印模、`tcs_area.txt` 佔地圓、開啟目標、防當機（1.0.0，還沒實機驗證） |
 | `samples/` | 遊戲範本放這裡（不進 git，用 `scripts/fetch_samples.py` 取出） |
 
 ## 不在庫裡的東西
@@ -31,7 +32,7 @@
 - 轉出的地圖和建好的 mod 包（`extracted*/`、`build/`、`dist/`）：地圖屬原作者，只供個人測試。
 - 遊戲原檔：範本、印模設定、`.patch_*`。
 - 第三方工具和 mod：Source2Viewer CLI（`tools/`）、靶場 mod 1.2.9（`reference/firing-range-1.2.9/data`）。
-- 暗流體移植的 `local.darkfluid-port` 和 `zz.darkfluid-resources`：在 HD2-DarkFluid-Port 庫。
+- 暗流體移植的 `local.darkfluid-port`（完整版，含暗流體任務）和 `zz.darkfluid-resources`：不公開。TCS 印模需要的部分已抽成 `mods/tcs-stamp-loader/`。
 
 ## 快速開始
 

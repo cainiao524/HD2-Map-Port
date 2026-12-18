@@ -32,7 +32,7 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
 - 環境變數（預設是原作者機器上的路徑）：
   - `HD2_GAME_DATA`：遊戲 data 資料夾。
   - `HD2_DARKFLUID_RESOURCES`：暗流體移植的 `zz.darkfluid-resources`，TCS 印模的 bundle 從這裡取。
-  - `HD2_DARKFLUID_PORT_DIR`：`local.darkfluid-port` mod 資料夾。
+  - `HD2_DARKFLUID_PORT_DIR`：`local.darkfluid-port` mod 資料夾（打包時附進 TCS 地圖包）。
   - `HD2_HOST_OPS_ZIP`：房主用的 host-ops-test zip。
   - `HD2_GMOD_GMA`、`HD2_GMOD_DIR`：GMod 地圖的 GMA 檔和 GMod 安裝資料夾（`gmod_shanghai.py`、`verify_shanghai.py`）。
 - 範本：`python -I scripts/fetch_samples.py`，從遊戲資料取出到 `samples/`。
@@ -71,6 +71,7 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
 5. **安裝與測試**：
    - 把地圖包複製到 HellForge 的 `mods/<PACKS 名稱>`。
    - 地圖包都改同一組 TCS 印模，只能啟用一個；跟 `zz.darkfluid-resources` 也不能同時開。
+   - TCS 印模要靠一個 code mod 載入：`local.darkfluid-port`，或從它抽出、在這個庫公開的 `mods/tcs-stamp-loader`（`local.tcs-stamp-loader`，見它的 README）。兩個只能開一個。tcs-stamp-loader 1.0.0 還沒實機驗證，驗證前照舊用 darkfluid-port。
    - 房主按 F11 開 host-ops-test，選蟲族星球、任務組 6，自定義任務選 #92。
    - 測試清單：
      - 能進任務、外觀和貼圖正常，顏色對（布料、油漆），鐵絲網透明。
@@ -87,7 +88,7 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
    - 圓要蓋住地圖、平台和外圍 15 m 左右。dust2 的範例是 `docs/tcs_area_dust2.txt`（35 個 40 m 圓，圓心限制在目標範圍內，用貪婪法選）。
    - 不要改地點項目的半徑（+0xD8），改大會讓 SpreadLocations 失敗、地圖一直重新產生。
    - 連線時所有玩家要用同一份 mod 和 `tcs_area.txt`。
-   - 這個改動在暗流體的 mod 原始碼裡（HD2-DarkFluid-Port 庫 1.3.1，commit 2f2030e），不在這個庫。
+   - 原始碼：這個庫的 `mods/tcs-stamp-loader/src/tcs_stamp_loader.c`（`LoadTcsArea`、`MakeShape`、`PlaceItems`），從 darkfluid-port 1.3.2 抽出。用 tcs-stamp-loader 時，`tcs_area.txt` 放在它的資料夾。
 
 ## 城市印模（大地圖）
 
@@ -123,7 +124,7 @@ TCS 印模也可以用 `tcs_area.txt` 放大（上面第 6 步）。城市印模
 - **主線、步驟、支線、POI** 不在登記裡分：任務列的目標槽選目標類型，印模設定 S1 表列出能出這個類型的印模，再依地圖挑登記。步驟各自佔一個印模。
 - **改法**：
   - 改共用紀錄（`local.city-stamp-lot`）：原地改矩形半寬或圓半徑，影響所有用到這個印模的地方。城市、殖民地、工廠的矩形都適用。
-  - 換登記的形狀指標（`local.darkfluid-port` 的 MakeShape 和 `tcs_area.txt`）：只影響這筆登記，適合野外的圓。
+  - 換登記的形狀指標（TCS 載入器的 MakeShape 和 `tcs_area.txt`）：只影響這筆登記，適合野外的圓。
   - 都要在第一次產生地圖之前改完；佔地越大越容易放不下而一直重新產生；連線時所有玩家要同一份 mod 和設定。
 - **典型大小**：野外目標 1～18 個圓（外接中位 47 m）、POI 4～53 m、城市地塊 64 × 64 m、殖民地是 32 m 格線的矩形（64～160 m）、工廠 22～132 m 的矩形。
 

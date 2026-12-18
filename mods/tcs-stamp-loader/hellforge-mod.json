@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "local.tcs-stamp-loader",
+  "name": "TCS Stamp Loader",
+  "version": "1.0.0",
+  "description": "Loads the Deactivate TCS stamp (mission #92) as the carrier of ported maps: registers the two TCS stamps for every difficulty, gives them their collision circles (tcs_area.txt in this folder overrides them for bigger maps), keeps their bundles resident, opens the TCS objectives at the mission start and guards three crashes. Needs a TCS map pack (the stamp levels and settings patch). Game build 25480438.",
+  "gameplay": true,
+  "code": {
+    "dll": "tcs_stamp_loader.dll",
+    "sdk": 16
+  }
+}

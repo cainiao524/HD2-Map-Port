@@ -65,6 +65,7 @@
 7. **放大印模佔地**（TCS，2026-12-05 實測成功）：
    - TCS 印模的佔地是一組圓（地形整平、外圍道具讓開的範圍），由 `local.darkfluid-port` 在載入時用 2024 年的圓建立，完全平坦只有約 140 m 見方。
    - `local.darkfluid-port` 1.3.1：mod 資料夾有 `tcs_area.txt`（每行 `circle x y r`，印模座標）就改用這些圓，兩個 TCS 印模共用。刪掉檔案恢復原狀。
+   - 公開版載入器：`mods/tcs-stamp-loader`（`local.tcs-stamp-loader` 1.0.0），從 darkfluid-port 1.3.2 抽出 TCS 部分，取代 darkfluid-port；`tcs_area.txt` 放在它的資料夾。已編譯，還沒實機驗證。
    - dust2 用 `tcs_area_dust2.txt`：35 個 40 m 圓，蓋住地圖、平台和外圍 15 m。地點項目的半徑不動（改大會讓 SpreadLocations 失敗）。
    - 連線時所有玩家都要用同一份 mod 和 `tcs_area.txt`。
 
