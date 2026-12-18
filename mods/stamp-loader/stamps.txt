@@ -1,0 +1,61 @@
+# Stamp Loader config. Read at start; changes need a game restart. Syntax: README.md.
+# A file in stamps.d\ (read after this one, in name order) can override any block below without editing this file.
+#
+# Preset: the Deactivate TCS stamps (mission #92) as the carrier of ported maps.
+# Same as local.darkfluid-port 1.3.2 / tcs-stamp-loader 1.0.0. Needs a TCS map pack (the stamp levels and the stamp
+# settings patch that gives these stamps their objective entries).
+
+stamp 465af3d39ab42964 Deactivate TCS site A
+add 413c46c846ca6482          # a copy of gen_prime_launch_icbm_01's registration (its group, class and map type)
+levels 0xfffe                 # every difficulty (the ICBM's 0x3fe stops at 9)
+category 4                    # +0x110: the 2024 registration
+subregion 0                   # +0x138: no subregion requirement (2024: 18, Bugs subregions only)
+clearance 24                  # +0x148: subregion clearance, metres (2024)
+u32 0x15c 0x050000ff          # 2024 registration
+u32 0x160 0x434               # 2024 registration
+zero 0x100 16                 # the second list empty
+# the 2024 collision circles (x y r, stamp metres); fully flat only about 140 m across
+circle -113.9332 1.6879 62.2630
+circle 27.5262 -113.5004 52.4549
+circle 9.7274 7.6619 74.4026
+circle 0.7000 105.1000 54.4481
+circle -59.7384 98.7591 57.5169
+circle 26.8485 -46.6481 49.8012
+circle -62.0314 32.3382 26.4729
+circle -56.4968 -47.6235 37.4953
+circle -0.3002 -105.8282 68.6005
+circle 60.1000 93.1000 60.0821
+circles_file tcs_area.txt     # if it is there: a ported map's footprint instead (scripts/make_tcs_area.py)
+
+stamp 004f0e2fc6bcdb32 Deactivate TCS site B
+add 413c46c846ca6482
+levels 0xfffe
+category 4
+subregion 0
+clearance 24
+u32 0x15c 0x050000ff
+u32 0x160 0x434
+zero 0x100 16
+circle -76.5000 -141.3000 42.2855
+circle 20.2000 -49.7000 85.9336
+circle 78.8000 73.8000 73.4286
+circle -144.2000 -87.9000 76.5637
+circle 0.2000 -150.2000 39.4567
+circle -34.8000 69.4000 73.4286
+circle -58.8000 -32.0000 104.0849
+circle 24.3000 94.8000 49.9920
+circles_file tcs_area.txt
+
+# The bundles the TCS stamp levels draw on (rocks, hive props, markers, materials), held for the session.
+bundle 08e7b8b93e0dc696 6b461d0afd99a5e0 c42e3747effbfb33 d87885c7eaace597 da5aeda5f9638f67 de8eccc7aa419fc2
+bundle 4fe8daed70460f7d 0dc8fcabdb02111d 3752bfa96cad0109 6fa8fb795e82246d f35c71c092cb956d f6ea02942c173da0
+bundle a97433c287126414 b2580b3085c35e37 b07e45f469cd5847 90a7565630084517 eb620e7a413bdd5c 7f4696055d63dce0
+bundle 7ed1f941859987b4 dc179f3d17d27b3c 039fb224d76ccab4 8a895f6de63c7fc0 560c9de4c61805f2 8749fda0474d5495
+bundle f3f9846f08c98455 3b2c86dd5b316eb2 d357dfdfcdaa6979
+bundle 326e442af1edb7e7 09985dc611a3a8b6 ad32bb3d8d5896a7 3005a4657350d9bb c12cc19227af98b1 7c990f23cf9b9888
+bundle b17f35b4c464700a 76bcd055a5c94034 2b3d269958e2603d
+bundle 715dcc69bf13acb0 18235e0c9ec0e636 f6fb08cc02d24255 3c5227a93c2382a1
+
+# The two TCS objectives wait for OnLanded, which a mission on the ported stamp never gets: opened once at the start.
+open_objective 4bac90c3b06a45d2 Deactivate Termicide Tower
+open_objective 178183c8c74c6eba Destroy Mutated Eggs

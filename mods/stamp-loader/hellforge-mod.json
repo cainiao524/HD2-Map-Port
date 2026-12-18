@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "local.stamp-loader",
+  "name": "Stamp Loader",
+  "version": "2.0.0",
+  "description": "Stamp registrations and footprints from a config file (stamps.txt, stamps.d/*.txt), for ported maps and custom missions on any mission type: register stamps as copies of a template, edit registration fields, replace a stamp's footprint circles / rectangles (one registration or the shared record), hold dependency bundles, open listed objectives at the start. Ships with the Deactivate TCS (#92) preset. Game build 25480438.",
+  "gameplay": true,
+  "code": {
+    "dll": "stamp_loader.dll",
+    "sdk": 16
+  }
+}

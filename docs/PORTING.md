@@ -65,7 +65,7 @@
 7. **放大印模佔地**（TCS，2026-12-05 實測成功）：
    - TCS 印模的佔地是一組圓（地形整平、外圍道具讓開的範圍），由 `local.darkfluid-port` 在載入時用 2024 年的圓建立，完全平坦只有約 140 m 見方。
    - `local.darkfluid-port` 1.3.1：mod 資料夾有 `tcs_area.txt`（每行 `circle x y r`，印模座標）就改用這些圓，兩個 TCS 印模共用。刪掉檔案恢復原狀。
-   - 公開版載入器：`mods/tcs-stamp-loader`（`local.tcs-stamp-loader` 1.0.0），從 darkfluid-port 1.3.2 抽出 TCS 部分，取代 darkfluid-port；`tcs_area.txt` 放在它的資料夾。已編譯，還沒實機驗證。
+   - 公開版載入器：`mods/stamp-loader`（`local.stamp-loader` 2.0.0），從 darkfluid-port 1.3.2 抽出、改成設定檔驅動，不限任務類型；附帶的 `stamps.txt` 是 TCS 預設，取代 darkfluid-port；`tcs_area.txt` 放在它的資料夾。已編譯，還沒實機驗證。
    - dust2 用 `tcs_area_dust2.txt`：35 個 40 m 圓，蓋住地圖、平台和外圍 15 m。地點項目的半徑不動（改大會讓 SpreadLocations 失敗）。
    - 連線時所有玩家都要用同一份 mod 和 `tcs_area.txt`。
 
@@ -115,7 +115,7 @@
 2. 在 `scripts/remake.py` 的 `MAPS` 加一筆設定：
    - 必填：資料夾、unit 名稱、貼圖前綴（tag）、不搬的碰撞網格、不畫的材質。
    - 視需要：抬高高度（讓最低的可走地面貼地）、貼圖上限、平台位置、`cutout`、`tint`、`lights`。
-   - 地圖比 140 m 大時，照 `tcs_area_dust2.txt` 的做法產生一份圓，放進 `local.darkfluid-port` 的資料夾。
+   - 地圖比 140 m 大時，照 `tcs_area_dust2.txt` 的做法產生一份圓，放進 TCS 載入器（`local.darkfluid-port` 或 `local.stamp-loader`）的資料夾，改名 `tcs_area.txt`。
 3. 在 `scripts/package.py` 的 `MAPS` 和 `PACKS` 各加一筆：標題、說明、地圖包資料夾名。
 4. 建置：`python -I build_tcs_iceworld.py <名稱>`，產出在 `build/tcs-<名稱>-keeplogic`。
 5. 打包：`python -I package.py <名稱> <發佈名>`，產出在 `dist/`。
@@ -152,7 +152,7 @@
 | `scripts/cms.py`、`scripts/cms_decode.py` | 三角網格碰撞的編碼器、解碼器 |
 | `scripts/physics_writer.py`、`scripts/havok_tag.py` | physics 資源包裝、Havok tagfile |
 | `scripts/lights.py` | 室內燈和補光的燈 unit 與擺放 |
-| `tcs_area_dust2.txt` | dust2 用的 TCS 印模佔地圓（放進 `local.darkfluid-port` 資料夾改名 `tcs_area.txt`） |
+| `tcs_area_dust2.txt` | dust2 用的 TCS 印模佔地圓（放進 TCS 載入器資料夾改名 `tcs_area.txt`） |
 | `scripts/package.py` | 打包發佈資料夾和 zip |
 | `../analysis/stamp_footprints.py` | 各類印模的佔地和登記（`summary` 印總表，給鍵印單一印模） |
 | `../analysis/stamp_names_25480438.txt` | 印模鍵 → 名稱（115 個） |

@@ -1,37 +1,39 @@
-/* TCS Stamp Loader (local.tcs-stamp-loader): the Deactivate TCS stamp (mission #92) as a map-port carrier.
+/* Stamp Loader (local.stamp-loader): stamp registrations and footprints from a config file, for ported maps and custom
+ * missions on any mission type.
  *
- * Extracted from the Dark Fluid & TCS port (local.darkfluid-port 1.3.2), keeping only what the Deactivate TCS stamp
- * needs to be generated in a mission, plus the read-only generation measurements used to size ported maps. The Dark
- * Fluid mission (#93), its drill / vessel / payload logic and the research dumps are left out.
+ * Nothing in the code names a mission or a stamp. Everything comes from stamps.txt in the mod folder, then every
+ * every .txt in stamps.d\ in name order (a later block for the same stamp overrides an earlier one); see README.md. Per stamp:
+ *   - add <template>: register a stamp that has no location item, as a copy of a registered stamp's item (its group,
+ *     class and map type), with its own shape record;
+ *   - registration fields of the new or existing items: difficulty levels, subregion, clearance, map type, raw u32/f32;
+ *   - its footprint: collision circles and rectangles (the ground the generator flattens and keeps clear), either on
+ *     this registration only ("shape item": a new shape record for its items) or on the stamp's shared record
+ *     ("shape shared": every use of the stamp);
+ * and globally: dependency bundles to hold resident, objective entities to open at the mission start.
  *
- * What it does, all at run time in memory (no game file is changed):
- *   - registers the two removed TCS stamps (TCS-A 465af3d39ab42964, TCS-B 004f0e2fc6bcdb32) as location items, copies
- *     of the Launch ICBM stamp's item with every difficulty level allowed (level word 0xFFFE) and the 2024 / 1.001.104
- *     registration fields (PlaceItems);
- *   - gives each its own shape record: the collision circles the generator flattens and keeps clear. By default the 2024
- *     circles; with tcs_area.txt in the mod folder ("circle x y r" per line, stamp metres, up to 64, r < 400) those
- *     circles instead, for ported maps bigger than the 2024 site (MakeShape, LoadTcsArea);
- *   - checks, on every GenerateMissionStampList pass, that the stamp settings patch gave the stamps their objective
- *     entries (InsertObjectiveEntries; the entries themselves come from the map pack's settings patch);
- *   - keeps the bundles the stamp levels draw on resident (Tick);
- *   - opens the two TCS objectives at the mission start, as the game's OnLanded event would (OpenTcsObjectives);
- *   - guards three crashes seen with these stamps (objective unit walk, script data of dead handles, world id free/stop)
- *     and a NULL entity string in the generator;
- *   - logs generation passes, restarts, the TCS lot's measured radii and placement ("tcs area active", "tcs measure",
- *     "tcs radii", "tcs retry", "tcs positions").
+ * All edits are made in memory, on the first GenerateMissionStampList pass of the session, before any map is generated;
+ * no game file is changed. The location item's bounding radius and centre (+0xD8..+0xE7) are never written: the generator
+ * derives spacing from them, and a larger radius makes SpreadLocations fail forever.
  *
- * The stamp levels, their objective records and the map itself come from a map pack (a patch of the boot bundle and the
- * stamp levels); this mod carries no game data. Game build 25480438 only: on any other build it does nothing. Addresses
- * from HellForge's native/mod-loader/difficulty.c and MDBE 0.4.7 game.h for that build, and the port's own analysis. */
+ * Also: guards for crashes seen with ported stamps (objective unit walk, script data of dead handles, world id free/stop,
+ * NULL entity strings in the generator), and read-only generation logs: generator passes and restarts, and for stamps
+ * with a footprint override the lot measurements ("tcs area active", "tcs measure", "tcs radii", "tcs retry",
+ * "tcs positions"; names kept from the TCS port where they were first used).
+ *
+ * Extracted from the Dark Fluid & TCS port (local.darkfluid-port 1.3.2) via tcs-stamp-loader 1.0.0. Game build 25480438
+ * only: on any other build it does nothing. Addresses from HellForge's native/mod-loader/difficulty.c, MDBE 0.4.7 game.h
+ * for that build, and the port's own analysis. */
 #include "hellforge_mod.h"
 #include "hellforge_functions.h"
 #include "hellforge_globals.h"
 
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 
+#define VERSION "2.0.0"
 #define BUILD "25480438"
 #define RVA_MISSIONS 0x3773420u
 #define MISSION_ROWS 162u
@@ -42,12 +44,9 @@ static const HfApi* hf;
 static HfMod* g_mod;
 static uintptr_t g_game;
 
-/* Reference stamps that exist in this build: their entries and items are the templates. */
-static const struct { uint64_t key; const char* name; } kStamps[] = {
-    {0xAE345C87AC24630Full, "reference: gen_prime_prospecting_drill_01"},
-    {0x413C46C846CA6482ull, "reference: gen_prime_launch_icbm_01"},
-};
-enum { K_DRILL1, K_ICBM1 };
+/* gen_prime_launch_icbm_01: always registered, and its two collision circles are known, so its shape record gives the
+ * circle layout (stride, x / y / r offsets, flattening fields) for every circle written here. */
+#define KEY_ICBM 0x413C46C846CA6482ull
 
 static int Rd(uintptr_t address, void* out, size_t size) { return address != 0 && hf->read(address, out, size) == 0; }
 
@@ -68,89 +67,357 @@ static int FindGame(void)
 }
 
 /* How the generator picks an objective's stamp (game.dll 0xF8E530, GenerateMissionStampList): for each objective id it
- * takes the id's type index (its place in the 158-entry table at game.dll+0x2150030; Launch ICBM 49), then walks every
- * item of every location group and keeps the items whose stamp key has an entry in the stamp/objective hash map
- * ([pass+0x38]: +0x18 buckets of 0x40 bytes, +0x20 their count, +0x48 the empty key; an entry is 32 type-index bytes,
- * the key at +0x20, record indices and counts from +0x28) listing that type index. A stamp therefore needs an objective
- * entry (from the map pack's settings patch) and a location item (placed here). */
-#define OBJ_ICBM 0xB469DB1Cu
-#define OBJ_TCS_DEACTIVATE 0x0A7BF185u
-#define RVA_OBJ_TYPES 0x2150030u
-#define OBJ_TYPES 158u
+ * takes the id's type index (its place in the 158-entry table at game.dll+0x2150030), then walks every item of every
+ * location group and keeps the items whose stamp key has an entry in the stamp/objective hash map ([pass+0x38]: +0x18
+ * buckets of 0x40 bytes, +0x20 their count, +0x48 the empty key; an entry is 32 type-index bytes, the key at +0x20,
+ * record indices and counts from +0x28) listing that type index. A stamp therefore needs an objective entry (from a
+ * stamp settings patch: the boot bundle's 9ba626afa44a3aa3.patch_0) and a location item (the game's, or one added here).
+ * Main objectives, steps, side objectives and points of interest are not told apart in the registration: the mission
+ * row's objective slots choose the types. */
 
-/* The TCS stamps with their 2024 collision circles (the 2024-06-01 game's StampHashMap). The records-only stamp has no
- * level or package in the 2024 build either, so it gets no location item; it is listed for the entry check. */
+/* ---- the config ---- */
 typedef struct { float x, y, r; } Circle;
-static const Circle kTcsA[] = {{-113.9332f, 1.6879f, 62.2630f}, {27.5262f, -113.5004f, 52.4549f}, {9.7274f, 7.6619f, 74.4026f}, {0.7000f, 105.1000f, 54.4481f}, {-59.7384f, 98.7591f, 57.5169f}, {26.8485f, -46.6481f, 49.8012f}, {-62.0314f, 32.3382f, 26.4729f}, {-56.4968f, -47.6235f, 37.4953f}, {-0.3002f, -105.8282f, 68.6005f}, {60.1000f, 93.1000f, 60.0821f}};
-static const Circle kTcsB[] = {{-76.5000f, -141.3000f, 42.2855f}, {20.2000f, -49.7000f, 85.9336f}, {78.8000f, 73.8000f, 73.4286f}, {-144.2000f, -87.9000f, 76.5637f}, {0.2000f, -150.2000f, 39.4567f}, {-34.8000f, 69.4000f, 73.4286f}, {-58.8000f, -32.0000f, 104.0849f}, {24.3000f, 94.8000f, 49.9920f}};
-static const Circle kTcsRecords[] = {{-57.6185f, 86.3509f, 63.7596f}, {65.7721f, 88.6916f, 51.2959f}, {-1.4556f, 53.1444f, 77.1017f}, {22.8237f, -76.7208f, 65.7766f}, {-25.3763f, -80.9484f, 61.8066f}, {-162.8501f, 37.8839f, 32.4843f}};
-static const struct { uint64_t key; const char* name; const Circle* circles; uint32_t count; } kPorted[] = {
-    {0x465AF3D39AB42964ull, "Deactivate TCS site A (271dd)", kTcsA, 10},
-    {0x004F0E2FC6BCDB32ull, "Deactivate TCS site B (e3319)", kTcsB, 8},
-    {0xA04D0A191031ACADull, "Deactivate TCS, records only (a04d0a19)", kTcsRecords, 6}};
-#define PORTED_COUNT (sizeof kPorted / sizeof kPorted[0])
-
-/* 1.3.1: tcs_area.txt in the mod folder, one "circle x y r" per line (stamp coordinates, metres): when it is there,
- * both TCS sites get these collision circles (the ground the stamp flattens and keeps clear) instead of their 2024
- * ones (kTcsA, kTcsB: fully flat only about 140 m across). For maps ported into the TCS stamp that are bigger than that
- * (de_dust2: 180 x 211 m, its mission platform south of it down to y -192). No file: the 2024 circles. */
-static Circle g_tcsArea[64];
-static int g_tcsAreaN = -1;
-/* 1.3.2: diagnostic bounds only. Comments from make_tcs_area.py do not change the shape. */
-static float g_tcsAreaExtent[4], g_tcsLots[2][4];
-static int g_tcsLotCount;
-static char g_tcsAreaLabel[96] = "legacy/no source comment";
-
-static void LoadTcsArea(void)
+typedef struct { float cx, cy, hw, hd; } Rect; /* written as the game's 0x1C entry {cx, cy, hw, hd, 0.0f, 1.0f, u32 1} */
+typedef struct { uint16_t off, size; uint8_t bytes[4]; } FieldEdit; /* a u32 / f32 written into the registration item */
+#define MAX_STAMPS 64
+#define MAX_EDITS 32
+#define MAX_CIRCLES 64
+#define MAX_RECTS 16
+#define MAX_BUNDLES 256
+#define MAX_OPEN 16
+#define SHAPE_NONE 0
+#define SHAPE_ITEM 1
+#define SHAPE_SHARED 2
+typedef struct
 {
-    if (g_tcsAreaN >= 0) return;
-    g_tcsAreaN = 0;
-    char path[MAX_PATH];
-    snprintf(path, sizeof path, "%s\\tcs_area.txt", hf->mod_folder(g_mod));
-    FILE* f = fopen(path, "r");
-    if (!f) { hf->log(g_mod, "tcs area: no %s, the TCS sites keep their 2024 circles", path); return; }
-    char line[256];
-    while (fgets(line, sizeof line, f) && g_tcsAreaN < (int)(sizeof g_tcsArea / sizeof g_tcsArea[0]))
+    uint64_t key, addFrom;      /* addFrom: template stamp for `add`, 0 = edit the stamp's existing items */
+    char name[48];
+    FieldEdit edits[MAX_EDITS];
+    uint16_t zeroOff[8], zeroLen[8];
+    int nEdits, nZero, shapeMode;
+    Circle circles[MAX_CIRCLES];
+    Rect rects[MAX_RECTS];
+    int nCircles, nRects, circlesSet, rectsSet, circleBlock, rectBlock;
+    char source[96];            /* "# tcs source:" of its circles file, for the logs */
+    float extent[4], lots[2][4];/* circle bounds; "# tcs lot:" / "# tcs platform:" rectangles of its circles file */
+    int nLots;
+    int applied;                /* 1 done, -1 refused (logged) */
+} StampCfg;
+static StampCfg g_stamps[MAX_STAMPS];
+static int g_stampCount;
+static uint64_t g_bundles[MAX_BUNDLES];
+static uint32_t g_bundleCount;
+static struct { uint64_t entity; char name[48]; } g_open[MAX_OPEN];
+static int g_openCount;
+static int g_measure;           /* some stamp has a footprint override: lot measurements on */
+
+static StampCfg* FindCfg(uint64_t key)
+{
+    for (int i = 0; i < g_stampCount; i++) if (g_stamps[i].key == key) return &g_stamps[i];
+    return NULL;
+}
+
+static int ParseKey(const char* s, uint64_t* out)
+{
+    char* end = NULL;
+    if (!s || !*s) return 0;
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) s += 2;
+    unsigned long long v = strtoull(s, &end, 16);
+    if (end == s || (*end && *end != ' ' && *end != '\t' && *end != '\r' && *end != '\n' && *end != '#')) return 0;
+    *out = (uint64_t)v;
+    return 1;
+}
+
+static int ParseU32(const char* s, uint32_t* out)
+{
+    char* end = NULL;
+    unsigned long v = strtoul(s, &end, 0); /* 0x.. hex, else decimal */
+    if (end == s) return 0;
+    *out = (uint32_t)v;
+    return 1;
+}
+
+/* The registration item (0x1C8 bytes) may be edited anywhere but its shape pointer and key (+0x00..+0x0F, set by the
+ * loader) and its bounding radius and centre (+0xD8..+0xE7: SpreadLocations spaces locations by them). */
+static int EditAllowed(uint32_t off, uint32_t size)
+{
+    if (size == 0 || off + size > LOCATION_ITEM) return 0;
+    if (off < 0x10) return 0;
+    if (off < 0xE8 && off + size > 0xD8) return 0;
+    return 1;
+}
+
+static void AddEdit(StampCfg* c, uint32_t off, const void* value, uint32_t size, const char* where)
+{
+    if (!EditAllowed(off, size)) { hf->log(g_mod, "config %s: field +%#x (%u bytes) is not editable: ignored", where, off, size); return; }
+    for (int i = 0; i < c->nEdits; i++) /* a later value for the same field replaces the earlier one */
+        if (c->edits[i].off == off && c->edits[i].size == size) { memcpy(c->edits[i].bytes, value, size); return; }
+    if (c->nEdits >= MAX_EDITS) { hf->log(g_mod, "config %s: more than %d field edits for %s: ignored", where, MAX_EDITS, c->name); return; }
+    FieldEdit* e = &c->edits[c->nEdits++];
+    e->off = (uint16_t)off; e->size = (uint16_t)size;
+    memcpy(e->bytes, value, size);
+}
+
+static void CircleExtent(StampCfg* c)
+{
+    if (c->nCircles <= 0) return;
+    c->extent[0] = c->circles[0].x - c->circles[0].r; c->extent[1] = c->circles[0].y - c->circles[0].r;
+    c->extent[2] = c->circles[0].x + c->circles[0].r; c->extent[3] = c->circles[0].y + c->circles[0].r;
+    for (int i = 1; i < c->nCircles; i++)
     {
-        float x, y, r;
-        float bounds[4];
-        if (sscanf(line, " # tcs source: %95s", g_tcsAreaLabel) == 1) continue;
-        if ((sscanf(line, " # tcs lot: %f %f %f %f", &bounds[0], &bounds[1], &bounds[2], &bounds[3]) == 4 ||
-             sscanf(line, " # tcs platform: %f %f %f %f", &bounds[0], &bounds[1], &bounds[2], &bounds[3]) == 4) &&
-            g_tcsLotCount < 2 && isfinite(bounds[0]) && isfinite(bounds[1]) && isfinite(bounds[2]) && isfinite(bounds[3]) &&
-            bounds[0] < bounds[2] && bounds[1] < bounds[3])
-        {
-            memcpy(g_tcsLots[g_tcsLotCount++], bounds, sizeof bounds);
-            continue;
-        }
-        if (sscanf(line, " circle %f %f %f", &x, &y, &r) == 3 && isfinite(x) && isfinite(y) && isfinite(r) && r > 0.0f && r < 400.0f)
-        {
-            g_tcsArea[g_tcsAreaN].x = x; g_tcsArea[g_tcsAreaN].y = y; g_tcsArea[g_tcsAreaN].r = r;
-            g_tcsAreaN++;
-        }
-    }
-    fclose(f);
-    hf->log(g_mod, "tcs area: %d circles from %s", g_tcsAreaN, path);
-    if (g_tcsAreaN > 0)
-    {
-        g_tcsAreaExtent[0] = g_tcsArea[0].x - g_tcsArea[0].r;
-        g_tcsAreaExtent[1] = g_tcsArea[0].y - g_tcsArea[0].r;
-        g_tcsAreaExtent[2] = g_tcsArea[0].x + g_tcsArea[0].r;
-        g_tcsAreaExtent[3] = g_tcsArea[0].y + g_tcsArea[0].r;
-        for (int index = 1; index < g_tcsAreaN; index++)
-        {
-            const Circle* circle = &g_tcsArea[index];
-            g_tcsAreaExtent[0] = fminf(g_tcsAreaExtent[0], circle->x - circle->r);
-            g_tcsAreaExtent[1] = fminf(g_tcsAreaExtent[1], circle->y - circle->r);
-            g_tcsAreaExtent[2] = fmaxf(g_tcsAreaExtent[2], circle->x + circle->r);
-            g_tcsAreaExtent[3] = fmaxf(g_tcsAreaExtent[3], circle->y + circle->r);
-        }
-        hf->log(g_mod, "tcs area active: file=tcs_area.txt source=%s circles=%d extent xmin/ymin/xmax/ymax=(%.3f,%.3f,%.3f,%.3f) declared_rects=%d",
-                g_tcsAreaLabel, g_tcsAreaN, (double)g_tcsAreaExtent[0], (double)g_tcsAreaExtent[1],
-                (double)g_tcsAreaExtent[2], (double)g_tcsAreaExtent[3], g_tcsLotCount);
+        const Circle* k = &c->circles[i];
+        c->extent[0] = fminf(c->extent[0], k->x - k->r); c->extent[1] = fminf(c->extent[1], k->y - k->r);
+        c->extent[2] = fmaxf(c->extent[2], k->x + k->r); c->extent[3] = fmaxf(c->extent[3], k->y + k->r);
     }
 }
 
+static int ParseCircle(const char* line, Circle* out)
+{
+    float x, y, r;
+    if (sscanf(line, " circle %f %f %f", &x, &y, &r) != 3 || !isfinite(x) || !isfinite(y) || !isfinite(r) || r <= 0.0f || r >= 400.0f) return 0;
+    out->x = x; out->y = y; out->r = r;
+    return 1;
+}
+
+/* circles_file: "circle x y r" lines (make_tcs_area.py's format, tcs_area.txt). If the file is there and holds circles,
+ * they replace the stamp's circles; if not, the circles given so far stay. */
+static void LoadCirclesFile(StampCfg* c, const char* name, int block)
+{
+    char path[MAX_PATH];
+    snprintf(path, sizeof path, "%s\\%s", hf->mod_folder(g_mod), name);
+    FILE* f = fopen(path, "r");
+    if (!f) { hf->log(g_mod, "config: %s: no %s, its circles stay as configured (%d)", c->name, name, c->nCircles); return; }
+    Circle tmp[MAX_CIRCLES];
+    float lots[2][4];
+    int n = 0, nLots = 0;
+    char line[256], source[96] = "";
+    while (fgets(line, sizeof line, f))
+    {
+        float b[4];
+        if (sscanf(line, " # tcs source: %95s", source) == 1) continue;
+        if ((sscanf(line, " # tcs lot: %f %f %f %f", &b[0], &b[1], &b[2], &b[3]) == 4 ||
+             sscanf(line, " # tcs platform: %f %f %f %f", &b[0], &b[1], &b[2], &b[3]) == 4) &&
+            nLots < 2 && isfinite(b[0]) && isfinite(b[1]) && isfinite(b[2]) && isfinite(b[3]) && b[0] < b[2] && b[1] < b[3])
+        {
+            memcpy(lots[nLots++], b, sizeof b);
+            continue;
+        }
+        if (n < MAX_CIRCLES && ParseCircle(line, &tmp[n])) n++;
+    }
+    fclose(f);
+    if (n <= 0) { hf->log(g_mod, "config: %s: %s holds no circles, its circles stay as configured (%d)", c->name, path, c->nCircles); return; }
+    memcpy(c->circles, tmp, sizeof tmp[0] * (size_t)n);
+    c->nCircles = n; c->circlesSet = 1; c->circleBlock = block;
+    memcpy(c->lots, lots, sizeof lots); c->nLots = nLots;
+    snprintf(c->source, sizeof c->source, "%s", source[0] ? source : name);
+    hf->log(g_mod, "config: %s: %d circles from %s", c->name, n, path);
+}
+
+static int g_block;
+
+static void ParseFile(const char* path)
+{
+    FILE* f = fopen(path, "r");
+    if (!f) return;
+    hf->log(g_mod, "config: reading %s", path);
+    StampCfg* c = NULL;
+    char line[512], where[MAX_PATH + 16];
+    int lineNo = 0;
+    while (fgets(line, sizeof line, f))
+    {
+        lineNo++;
+        snprintf(where, sizeof where, "%s:%d", path, lineNo);
+        char* p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        char* hash = strchr(p, '#');
+        if (hash) *hash = 0;
+        size_t len = strlen(p);
+        while (len && (p[len - 1] == '\r' || p[len - 1] == '\n' || p[len - 1] == ' ' || p[len - 1] == '\t')) p[--len] = 0;
+        if (!len) continue;
+        char word[32] = {0};
+        int used = 0;
+        if (sscanf(p, "%31s%n", word, &used) != 1) continue;
+        char* rest = p + used;
+        while (*rest == ' ' || *rest == '\t') rest++;
+        if (!strcmp(word, "stamp"))
+        {
+            uint64_t key;
+            char keyText[40] = {0};
+            int k2 = 0;
+            if (sscanf(rest, "%39s%n", keyText, &k2) != 1 || !ParseKey(keyText, &key)) { hf->log(g_mod, "config %s: bad stamp key", where); c = NULL; continue; }
+            c = FindCfg(key);
+            if (!c)
+            {
+                if (g_stampCount >= MAX_STAMPS) { hf->log(g_mod, "config %s: more than %d stamps: ignored", where, MAX_STAMPS); continue; }
+                c = &g_stamps[g_stampCount++];
+                memset(c, 0, sizeof *c);
+                c->key = key;
+                c->circleBlock = c->rectBlock = -1;
+            }
+            const char* name = rest + k2;
+            while (*name == ' ' || *name == '\t') name++;
+            snprintf(c->name, sizeof c->name, "%s", *name ? name : keyText);
+            g_block++;
+            continue;
+        }
+        if (!strcmp(word, "bundle"))
+        {
+            char* s = rest;
+            char tok[40];
+            int n;
+            while (sscanf(s, "%39s%n", tok, &n) == 1)
+            {
+                uint64_t b;
+                s += n;
+                if (!ParseKey(tok, &b)) { hf->log(g_mod, "config %s: bad bundle %s", where, tok); continue; }
+                int have = 0;
+                for (uint32_t i = 0; i < g_bundleCount; i++) if (g_bundles[i] == b) have = 1;
+                if (!have && g_bundleCount < MAX_BUNDLES) g_bundles[g_bundleCount++] = b;
+            }
+            continue;
+        }
+        if (!strcmp(word, "open_objective"))
+        {
+            uint64_t e;
+            char tok[40];
+            int n = 0;
+            if (sscanf(rest, "%39s%n", tok, &n) != 1 || !ParseKey(tok, &e)) { hf->log(g_mod, "config %s: bad objective entity", where); continue; }
+            int i = 0;
+            while (i < g_openCount && g_open[i].entity != e) i++;
+            if (i == g_openCount && g_openCount < MAX_OPEN) g_openCount++;
+            if (i < g_openCount)
+            {
+                const char* name = rest + n;
+                while (*name == ' ' || *name == '\t') name++;
+                g_open[i].entity = e;
+                snprintf(g_open[i].name, sizeof g_open[i].name, "%s", *name ? name : tok);
+            }
+            continue;
+        }
+        if (!c) { hf->log(g_mod, "config %s: '%s' outside a stamp block: ignored", where, word); continue; }
+        if (!strcmp(word, "add"))
+        {
+            if (!ParseKey(rest, &c->addFrom)) hf->log(g_mod, "config %s: bad template key", where);
+        }
+        else if (!strcmp(word, "edit")) c->addFrom = 0;
+        else if (!strcmp(word, "levels") || !strcmp(word, "subregion") || !strcmp(word, "maptype") || !strcmp(word, "category") || !strcmp(word, "u32"))
+        {
+            uint32_t off = 0, v = 0;
+            if (!strcmp(word, "u32"))
+            {
+                char a[24], b[24];
+                if (sscanf(rest, "%23s %23s", a, b) != 2 || !ParseU32(a, &off) || !ParseU32(b, &v)) { hf->log(g_mod, "config %s: u32 <offset> <value>", where); continue; }
+            }
+            else
+            {
+                off = !strcmp(word, "levels") ? 0x60u : !strcmp(word, "subregion") ? 0x138u : !strcmp(word, "maptype") ? 0x190u : 0x110u;
+                if (!ParseU32(rest, &v)) { hf->log(g_mod, "config %s: %s <value>", where, word); continue; }
+            }
+            AddEdit(c, off, &v, 4, where);
+        }
+        else if (!strcmp(word, "clearance") || !strcmp(word, "f32"))
+        {
+            uint32_t off = 0x148u;
+            float v = 0.0f;
+            char a[24];
+            if (!strcmp(word, "f32") ? (sscanf(rest, "%23s %f", a, &v) != 2 || !ParseU32(a, &off)) : sscanf(rest, "%f", &v) != 1)
+            {
+                hf->log(g_mod, "config %s: %s", where, !strcmp(word, "f32") ? "f32 <offset> <value>" : "clearance <metres>"); continue;
+            }
+            AddEdit(c, off, &v, 4, where);
+        }
+        else if (!strcmp(word, "zero"))
+        {
+            char a[24], b[24];
+            uint32_t off = 0, n = 0;
+            if (sscanf(rest, "%23s %23s", a, b) != 2 || !ParseU32(a, &off) || !ParseU32(b, &n) || !EditAllowed(off, n) || c->nZero >= 8)
+            {
+                hf->log(g_mod, "config %s: zero <offset> <bytes> (an editable range; 8 per stamp)", where); continue;
+            }
+            c->zeroOff[c->nZero] = (uint16_t)off; c->zeroLen[c->nZero] = (uint16_t)n; c->nZero++;
+        }
+        else if (!strcmp(word, "shape"))
+        {
+            if (!strcmp(rest, "item")) c->shapeMode = SHAPE_ITEM;
+            else if (!strcmp(rest, "shared")) c->shapeMode = SHAPE_SHARED;
+            else if (!strcmp(rest, "keep")) c->shapeMode = SHAPE_NONE;
+            else hf->log(g_mod, "config %s: shape item | shared | keep", where);
+        }
+        else if (!strcmp(word, "circle"))
+        {
+            Circle k;
+            if (!ParseCircle(p, &k)) { hf->log(g_mod, "config %s: circle <x> <y> <r> (0 < r < 400)", where); continue; }
+            if (c->circleBlock != g_block) { c->nCircles = 0; c->circleBlock = g_block; c->nLots = 0; c->source[0] = 0; }
+            if (c->nCircles < MAX_CIRCLES) c->circles[c->nCircles++] = k;
+            else hf->log(g_mod, "config %s: more than %d circles for %s: ignored", where, MAX_CIRCLES, c->name);
+            c->circlesSet = 1;
+        }
+        else if (!strcmp(word, "rect"))
+        {
+            Rect r;
+            if (sscanf(rest, "%f %f %f %f", &r.cx, &r.cy, &r.hw, &r.hd) != 4 || !isfinite(r.cx) || !isfinite(r.cy) ||
+                !(r.hw > 0.0f && r.hw < 1024.0f) || !(r.hd > 0.0f && r.hd < 1024.0f))
+            {
+                hf->log(g_mod, "config %s: rect <cx> <cy> <half width> <half depth>", where); continue;
+            }
+            if (c->rectBlock != g_block) { c->nRects = 0; c->rectBlock = g_block; }
+            if (c->nRects < MAX_RECTS) c->rects[c->nRects++] = r;
+            else hf->log(g_mod, "config %s: more than %d rectangles for %s: ignored", where, MAX_RECTS, c->name);
+            c->rectsSet = 1;
+        }
+        else if (!strcmp(word, "circles_file")) LoadCirclesFile(c, rest, g_block);
+        else hf->log(g_mod, "config %s: unknown '%s': ignored", where, word);
+    }
+    fclose(f);
+}
+
+static int CompareNames(const void* a, const void* b) { return _stricmp((const char*)a, (const char*)b); }
+
+static void ReadConfig(void)
+{
+    char path[MAX_PATH];
+    const char* folder = hf->mod_folder(g_mod);
+    snprintf(path, sizeof path, "%s\\stamps.txt", folder);
+    ParseFile(path);
+    /* stamps.d\ (every .txt), in name order: a map pack or a mission author adds a file instead of editing stamps.txt */
+    static char names[64][MAX_PATH];
+    int n = 0;
+    WIN32_FIND_DATAA fd;
+    snprintf(path, sizeof path, "%s\\stamps.d\\*.txt", folder);
+    HANDLE h = FindFirstFileA(path, &fd);
+    if (h != INVALID_HANDLE_VALUE)
+    {
+        do if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && n < 64) snprintf(names[n++], MAX_PATH, "%s", fd.cFileName);
+        while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+    qsort(names, (size_t)n, sizeof names[0], CompareNames);
+    for (int i = 0; i < n; i++)
+    {
+        snprintf(path, sizeof path, "%s\\stamps.d\\%s", folder, names[i]);
+        ParseFile(path);
+    }
+    for (int i = 0; i < g_stampCount; i++)
+    {
+        StampCfg* c = &g_stamps[i];
+        if ((c->circlesSet || c->rectsSet) && c->shapeMode == SHAPE_NONE) c->shapeMode = SHAPE_ITEM; /* a footprint implies a shape */
+        if (c->addFrom && c->shapeMode == SHAPE_SHARED) { hf->log(g_mod, "config: %s is added: its shape is its own (item)", c->name); c->shapeMode = SHAPE_ITEM; }
+        CircleExtent(c);
+        if (c->shapeMode != SHAPE_NONE && c->nCircles > 0) g_measure = 1;
+        char mode[40];
+        if (c->addFrom) snprintf(mode, sizeof mode, "add from %016llx", (unsigned long long)c->addFrom);
+        else snprintf(mode, sizeof mode, "edit");
+        hf->log(g_mod, "config: stamp %016llx %s: %s, %d field edit(s), %d zeroed range(s), shape %s, %d circle(s), %d rectangle(s)",
+                (unsigned long long)c->key, c->name, mode, c->nEdits, c->nZero,
+                c->shapeMode == SHAPE_ITEM ? "item" : c->shapeMode == SHAPE_SHARED ? "shared" : "kept", c->circlesSet ? c->nCircles : -1,
+                c->rectsSet ? c->nRects : -1);
+        if (c->nCircles > 0 && c->shapeMode != SHAPE_NONE)
+            hf->log(g_mod, "tcs area active: stamp=%s source=%s circles=%d extent xmin/ymin/xmax/ymax=(%.3f,%.3f,%.3f,%.3f) declared_rects=%d",
+                    c->name, c->source[0] ? c->source : "config", c->nCircles, (double)c->extent[0], (double)c->extent[1],
+                    (double)c->extent[2], (double)c->extent[3], c->nLots);
+    }
+    hf->log(g_mod, "config: %d stamp(s), %u bundle(s) to hold, %d objective(s) to open at the start", g_stampCount, g_bundleCount, g_openCount);
+}
 
 typedef struct { uint32_t set, id, n; uintptr_t at; uint64_t list; } Group;
 static Group g_groups[1024];
@@ -196,81 +463,35 @@ static Group* FindItem(uint64_t key, uint8_t* item)
     return NULL;
 }
 
-static int TypeIndex(uint32_t objective)
-{
-    for (uint32_t i = 1; i < OBJ_TYPES; i++)
-    {
-        uint32_t v = 0;
-        if (Rd(g_game + RVA_OBJ_TYPES + 4 * i, &v, 4) && v == objective) return (int)i;
-    }
-    return -1;
-}
-
 /* ---- the stamp/objective hash map ---- */
 static uint64_t g_omBuckets, g_omEmpty;
 static uint32_t g_omCount;
 
-/* The entry holding key, or 0; *slot receives the first free bucket from key % count on (0 if none).
- * Read live (0.5.0): the container's empty marker (+0x48) is ~0, but free buckets hold key 0, and the game's entries sit
- * at (2 * key) % count, not key % count. GenerateMissionStampList probes from key % count and stops only at the key or
- * the marker, so it walks on through free buckets until it meets the key: an entry in any free bucket is found, the
- * first one after key % count soonest. So this walks the whole table the same way. */
-static uintptr_t OmFind(uint64_t key, uintptr_t* slot)
+/* The entry holding key, or 0. Free buckets hold key 0 and the game's entries sit at (2 * key) % count, not key % count;
+ * GenerateMissionStampList probes from key % count and stops only at the key or the empty marker (+0x48, ~0), so it
+ * walks on through free buckets: this walks the whole table the same way. */
+static uintptr_t OmFind(uint64_t key)
 {
-    if (slot) *slot = 0;
     if (!g_omBuckets || !g_omCount) return 0;
     for (uint32_t p = 0, i = (uint32_t)(key % g_omCount); p < g_omCount; p++, i = (i + 1 == g_omCount) ? 0 : i + 1)
     {
         uintptr_t e = (uintptr_t)g_omBuckets + 0x40 * (uintptr_t)i;
         uint64_t k = *(volatile const uint64_t*)(e + 0x20); /* the game's own heap, in this process */
         if (k == key) return e;
-        if (slot && !*slot && (k == 0 || k == g_omEmpty)) *slot = e;
     }
-    return 0;
-}
-
-static int OmLists(uintptr_t entry, int index)
-{
-    uint8_t list[32];
-    if (!entry || index < 0 || !Rd(entry, list, sizeof list)) return 0;
-    for (int b = 0; b < 32; b++) if (list[b] == index) return 1;
     return 0;
 }
 
 /* ---- the generator hook ----
  * The stamp/objective map GenerateMissionStampList reads is the pass context's ([pass + 0x38], read at 0xF8E567). A
- * hook on GenerateMissionStampList (0xF8E530) places the location items on its first pass and checks the map just before
- * the game reads it. The stamps' packages are not registered: their dependency bundles are requested and held for the
- * session instead (Tick). */
+ * hook on GenerateMissionStampList (0xF8E530) applies the config on its first pass (before any stamp of the session is
+ * chosen) and logs, on the first passes, whether each configured stamp has its objective entries. */
 #define RVA_GEN_STAMP_LIST 0xF8E530u
 #define GEN_STAMP_LIST_BYTES "48 89 54 24 10 48 89 4C 24 08 56 41 54 41 56 48 81 EC 00 01 00 00"
 typedef void (*GenStampListFn)(void* rcx, void* rdx, void* pass);
 static GenStampListFn g_genOriginal;
 static volatile LONG g_genCalls;
-/* The current game's bundles holding what the ported stamp levels draw on and the game still has (rocks, hive props,
- * markers, the units' materials...), covered greedily from the build's bundle index. Found for the Dark Fluid port's
- * four stamp levels (two Dark Fluid sites, TCS-A, TCS-B); kept whole, since the TCS levels share resources with the
- * first group. The ported resources themselves are in the map pack's patch of the boot bundle and load at start. A
- * package id is a bundle name in this engine: requesting the 2024 package ids made it open bundles that do not exist. */
-static const uint64_t kDepBundles[] = {
-    0x08E7B8B93E0DC696ull, 0x6B461D0AFD99A5E0ull, 0xC42E3747EFFBFB33ull, 0xD87885C7EAACE597ull,
-    0xDA5AEDA5F9638F67ull, 0xDE8ECCC7AA419FC2ull, 0x4FE8DAED70460F7Dull, 0x0DC8FCABDB02111Dull,
-    0x3752BFA96CAD0109ull, 0x6FA8FB795E82246Dull, 0xF35C71C092CB956Dull, 0xF6EA02942C173DA0ull,
-    0xA97433C287126414ull, 0xB2580B3085C35E37ull, 0xB07E45F469CD5847ull, 0x90A7565630084517ull,
-    0xEB620E7A413BDD5Cull, 0x7F4696055D63DCE0ull, 0x7ED1F941859987B4ull, 0xDC179F3D17D27B3Cull,
-    0x039FB224D76CCAB4ull, 0x8A895F6DE63C7FC0ull, 0x560C9DE4C61805F2ull, 0x8749FDA0474D5495ull,
-    0xF3F9846F08C98455ull, 0x3B2C86DD5B316EB2ull, 0xD357DFDFCDAA6979ull,
-    /* 1.0.18: the two Deactivate TCS stamps (271dd, e3319) list 57 shared resources the 27 above do not hold */
-    0x326E442AF1EDB7E7ull, 0x09985DC611A3A8B6ull, 0xAD32BB3D8D5896A7ull, 0x3005A4657350D9BBull,
-    0xC12CC19227AF98B1ull, 0x7C990F23CF9B9888ull, 0xB17F35B4C464700Aull, 0x76BCD055A5C94034ull,
-    0x2B3D269958E2603Dull,
-    /* 1.0.21: the full chain (level -> unit -> material -> texture, and the units' physics, animation...) of all four
-     * stamp levels, not only the stamp packages' own lists: 240 more resources in 4 bundles (9ba626afa44a3aa3, the boot
-     * bundle, is loaded anyway). Without them the TCS stamps drew magenta models (1.0.20 test). */
-    0x715DCC69BF13ACB0ull, 0x18235E0C9EC0E636ull, 0xF6FB08CC02D24255ull, 0x3C5227A93C2382A1ull,
-};
-#define DEP_COUNT (sizeof kDepBundles / sizeof kDepBundles[0])
-static int g_itemsPlaced, g_hookTried, g_pkgState[DEP_COUNT], g_pkgRequested, g_pkgWaitLogged, g_pkgResidentLogged = -1;
+static int g_applied, g_hookTried, g_pkgState[MAX_BUNDLES], g_pkgRequested, g_pkgWaitLogged, g_pkgResidentLogged = -1;
 
 /* The location-group holder of the level this pass generates: pass+0x18 = lg, [lg+0x2D0] = holder. */
 static uint64_t HolderOf(uintptr_t pass)
@@ -279,67 +500,54 @@ static uint64_t HolderOf(uintptr_t pass)
     if (!pass || !Rd(pass + 0x18, &lg, 8) || !lg || !Rd((uintptr_t)lg + 0x2D0, &holder, 8)) return 0;
     return holder;
 }
-static void PlaceItems(uintptr_t pass, uint64_t templateKey);
+static void ApplyStamp(StampCfg* c);
 
-/* Inserts the ported stamps' entries into the stamp/objective map of this generation pass. */
-static void InsertObjectiveEntries(uintptr_t pass)
+static void ApplyConfig(uintptr_t pass)
+{
+    if (g_applied) return;
+    g_applied = 1;
+    ReadGroups(HolderOf(pass));
+    if (!g_groupCount) { hf->log(g_mod, "apply: no location groups at this pass: nothing changed"); return; }
+    int ok = 0;
+    for (int i = 0; i < g_stampCount; i++)
+    {
+        ApplyStamp(&g_stamps[i]);
+        if (g_stamps[i].applied == 1) ok++;
+    }
+    hf->log(g_mod, "apply: %d of %d configured stamp(s) applied (%u location groups)", ok, g_stampCount, g_groupCount);
+}
+
+/* Whether each configured stamp has its objective entries in this pass's map (from a stamp settings patch: the loader
+ * does not make them up). Logged for the first three passes. */
+static void CheckEntries(uintptr_t pass)
 {
     LONG call = InterlockedIncrement(&g_genCalls);
+    if (call > 3) return;
     uint64_t c = 0;
     if (!pass || !Rd(pass + 0x38, &c, 8) || !c || !Rd((uintptr_t)c + 0x18, &g_omBuckets, 8) || !Rd((uintptr_t)c + 0x20, &g_omCount, 4) ||
         !Rd((uintptr_t)c + 0x48, &g_omEmpty, 8) || !g_omBuckets || !g_omCount || g_omCount > (1u << 24))
     {
-        if (call <= 3) hf->log(g_mod, "gen %ld: no stamp/objective map at pass %#llx (container %#llx): nothing inserted", call,
-                               (unsigned long long)pass, (unsigned long long)c);
+        hf->log(g_mod, "gen %ld: no stamp/objective map at pass %#llx (container %#llx)", call, (unsigned long long)pass, (unsigned long long)c);
         return;
     }
-    uintptr_t drillEntry = OmFind(kStamps[K_DRILL1].key, NULL), icbmEntry = OmFind(kStamps[K_ICBM1].key, NULL);
-    int idxIcbm = TypeIndex(OBJ_ICBM);
-    if (!drillEntry || !OmLists(icbmEntry, idxIcbm))
+    int had = 0;
+    for (int p = 0; p < g_stampCount; p++)
     {
-        if (call <= 3) hf->log(g_mod, "gen %ld: map %#llx (%u buckets, empty key %016llx) lacks the drill (%#llx) or the ICBM under type %d (%#llx): "
-                               "nothing inserted", call, (unsigned long long)g_omBuckets, g_omCount, (unsigned long long)g_omEmpty,
-                               (unsigned long long)drillEntry, idxIcbm, (unsigned long long)icbmEntry);
-        return;
-    }
-    /* The template is the Launch ICBM stamp (gen_prime_launch_icbm_01): its location item gives the new items' class,
-     * shape layout and group. (The TCS+ station's stamp, flags 0x101 centred at 0,0, was tried first: with it the
-     * generator's SpreadLocations failed on every map.) */
-    ReadGroups(HolderOf(pass));
-    if (!FindItem(kStamps[K_ICBM1].key, NULL))
-    {
-        if (call <= 3) hf->log(g_mod, "gen %ld: the ICBM stamp has no location item: nothing inserted", call);
-        return;
-    }
-    uint64_t tplKey = *(volatile const uint64_t*)(icbmEntry + 0x20);
-    if (!g_itemsPlaced) PlaceItems(pass, tplKey);
-    uint32_t had = 0;
-    for (size_t p = 0; p < PORTED_COUNT; p++)
-    {
-        uint64_t key = kPorted[p].key;
-        uintptr_t have = OmFind(key, NULL);
-        if (have)
+        uintptr_t have = OmFind(g_stamps[p].key);
+        if (!have)
         {
-            had++;
-            if (call <= 3)
-            {
-                uint8_t types[4] = {0};
-                uint32_t r[6] = {0};
-                Rd(have, types, 4); Rd(have + 0x28, r, sizeof r);
-                hf->log(g_mod, "gen %ld: %s: from the settings patch: types %u %u, records %u+%u, names %u+%u", call, kPorted[p].name,
-                        types[0], types[1], r[0], r[1], r[4], r[5]);
-            }
+            hf->log(g_mod, "gen %ld: %s has no objective entry: no objective type can choose it (a stamp settings patch gives it one)", call, g_stamps[p].name);
             continue;
         }
-        /* The entries come with the stamps' own 2024 records from the map pack's settings patch (the boot bundle's
-         * 9ba626afa44a3aa3.patch_0). Without it nothing is made up: the stamp is simply never chosen. */
-        if (call <= 3) hf->log(g_mod, "gen %ld: %s is not in the stamp settings: the settings patch is not loaded", call, kPorted[p].name);
+        had++;
+        uint8_t types[4] = {0};
+        uint32_t r[6] = {0};
+        Rd(have, types, 4); Rd(have + 0x28, r, sizeof r);
+        hf->log(g_mod, "gen %ld: %s: types %u %u, records %u+%u, names %u+%u", call, g_stamps[p].name, types[0], types[1], r[0], r[1], r[4], r[5]);
     }
-    if (call <= 3)
-        hf->log(g_mod, "gen %ld: stamp/objective map %#llx (%u buckets): %u of %u TCS entries there; location items %s", call,
-                (unsigned long long)g_omBuckets, g_omCount, had, (unsigned)PORTED_COUNT, g_itemsPlaced == 1 ? "placed" : "NOT placed");
+    hf->log(g_mod, "gen %ld: stamp/objective map %#llx (%u buckets): %d of %d configured stamps have entries", call,
+            (unsigned long long)g_omBuckets, g_omCount, had, g_stampCount);
 }
-
 /* After the game's pass: what it chose. rcx: [rcx+0x18] the mission stamp list (0x10 each: set, group, item, objective
  * id), [rcx+0x20] the objective list S (+4 ids, +0xD4 count; stamp starts/counts at S-0x78/S-0xF0 with HellForge's
  * 30-objective layout, S+0x54/S+0x94 without); pass+8 the level's radii. Logged for the first 12 passes. */
@@ -360,8 +568,7 @@ static void LogStampChoice(uintptr_t rcx, uintptr_t pass, LONG call)
         Rd((uintptr_t)s + 4 + 4 * i, &id, 4);
         Rd((uintptr_t)s - 0x78 + 4 * i, &sa, 4); Rd((uintptr_t)s - 0xF0 + 4 * i, &ca, 4);
         Rd((uintptr_t)s + 0x54 + 4 * i, &sb, 4); Rd((uintptr_t)s + 0x94 + 4 * i, &cb, 4);
-        const char* name = id == OBJ_TCS_DEACTIVATE ? " DEACTIVATE TERMICIDE TOWER" : "";
-        hf->log(g_mod, "    objective %u id %08x%s: stamps start/count %u/%u (30-layout) or %u/%u (game layout)", i, id, name, sa, ca, sb, cb);
+        hf->log(g_mod, "    objective %u id %08x: stamps start/count %u/%u (30-layout) or %u/%u (game layout)", i, id, sa, ca, sb, cb);
         if (ca < 1024 && sa + ca > total) total = sa + ca;
     }
     for (uint32_t k = 0; k < total && k < 48 && list; k++)
@@ -465,13 +672,13 @@ static void RestartDetour(void* entry, void* ctx)
     uint64_t level = 0, generator = 0, firstFailure = 0;
     uint32_t retryBefore = 0, retryAfter = 0, readable = 0;
     uint8_t failedBefore = 255, failedAfter = 255;
-    if (g_tcsAreaN > 0 && ctx)
+    if (g_measure && ctx)
     {
         if (Rd((uintptr_t)ctx + 0x18, &level, 8) && level && Rd((uintptr_t)level + 0xF954, &retryBefore, 4)) readable |= 1;
         if (Rd((uintptr_t)ctx + 0x58, &generator, 8) && generator && Rd((uintptr_t)generator + 0x19B0EA, &failedBefore, 1)) readable |= 2;
     }
     g_restartOriginal(entry, ctx);
-    if (g_tcsAreaN > 0)
+    if (g_measure)
     {
         if (level && Rd((uintptr_t)level + 0xF954, &retryAfter, 4)) readable |= 4;
         if (level && Rd((uintptr_t)level + 0xF958, &firstFailure, 8)) readable |= 8;
@@ -756,7 +963,8 @@ static void HookDispatch(void)
 
 static void GenStampListDetour(void* rcx, void* rdx, void* pass)
 {
-    InsertObjectiveEntries((uintptr_t)pass);
+    ApplyConfig((uintptr_t)pass);
+    CheckEntries((uintptr_t)pass);
     LogRestart(g_genCalls);
     g_genOriginal(rcx, rdx, pass);
     LogStampChoice((uintptr_t)rcx, (uintptr_t)pass, g_genCalls);
@@ -843,7 +1051,9 @@ static void LogTcsPositions(uintptr_t spread, LONG generation, LONG spreadCall, 
         uint64_t placement = 0, item = 0, key = 0;
         uintptr_t location = (uintptr_t)locations + (uintptr_t)index * 0x108;
         if (!Rd(location + 0x98, &placement, 8) || !placement || !Rd((uintptr_t)placement + 0x90, &item, 8) || !item ||
-            !Rd((uintptr_t)item + 8, &key, 8) || (key != kPorted[0].key && key != kPorted[1].key)) continue;
+            !Rd((uintptr_t)item + 8, &key, 8)) continue;
+        const StampCfg* cfg = FindCfg(key);
+        if (!cfg || cfg->shapeMode == SHAPE_NONE || cfg->nCircles <= 0) continue;
         matched++;
         uint32_t rawPose[3] = {0};
         float pose[3] = {0};
@@ -873,10 +1083,10 @@ static void LogTcsPositions(uintptr_t spread, LONG generation, LONG spreadCall, 
             hf->log(g_mod, "tcs fit gen=%ld spread=%ld: unknown (playable radius unreadable/invalid)", generation, spreadCall);
             continue;
         }
-        for (int rectIndex = 0; rectIndex <= g_tcsLotCount; rectIndex++)
+        for (int rectIndex = 0; rectIndex <= cfg->nLots; rectIndex++)
         {
-            const float* bounds = rectIndex == g_tcsLotCount ? g_tcsAreaExtent : g_tcsLots[rectIndex];
-            const char* label = rectIndex == g_tcsLotCount ? "circle_aabb" : rectIndex == 0 ? "lot" : "platform";
+            const float* bounds = rectIndex == cfg->nLots ? cfg->extent : cfg->lots[rectIndex];
+            const char* label = rectIndex == cfg->nLots ? "circle_aabb" : rectIndex == 0 ? "lot" : "platform";
             double worst = 0.0;
             for (int corner = 0; corner < 4; corner++)
             {
@@ -888,9 +1098,9 @@ static void LogTcsPositions(uintptr_t spread, LONG generation, LONG spreadCall, 
                     generation, spreadCall, (unsigned long long)key, label, worst, radius, worst - radius);
         }
         double outer = 0.0;
-        for (int circleIndex = 0; circleIndex < g_tcsAreaN; circleIndex++)
+        for (int circleIndex = 0; circleIndex < cfg->nCircles; circleIndex++)
         {
-            const Circle* circle = &g_tcsArea[circleIndex];
+            const Circle* circle = &cfg->circles[circleIndex];
             double distance = hypot(worldX + cosine * circle->x - sine * circle->y, worldY + sine * circle->x + cosine * circle->y) + circle->r;
             if (distance > outer) outer = distance;
         }
@@ -906,7 +1116,7 @@ static void LogTcsGeneration(uintptr_t spread, LONG generation, LONG spreadCall,
     static LONG lastGeneration = -1;
     static uint64_t lastLevel;
     static uint32_t lastRetry;
-    if (g_tcsAreaN <= 0 || (generation == lastGeneration && before->level == lastLevel && before->retry == lastRetry)) return;
+    if (!g_measure || (generation == lastGeneration && before->level == lastLevel && before->retry == lastRetry)) return;
     lastGeneration = generation; lastLevel = before->level; lastRetry = before->retry;
     hf->log(g_mod, "tcs measure gen=%ld spread=%ld: level=%#llx generator=%#llx difficulty=%u map_type=%u preview=%u read_mask=%#x/%#x retry=%u->%u failed=%u->%u first_failure_ptr=%#llx->%#llx",
             generation, spreadCall, (unsigned long long)before->level, (unsigned long long)before->generator,
@@ -1252,14 +1462,21 @@ static void HookGenerator(void)
     HookDiagnostics();
 }
 
-/* ---- 0.6.1: the stamps' own shape records ----
- * A location item's +0x00 points at its stamp's shape record (the stamp key 8 bytes before it): a header of
- * {pointer, count} arrays, the first the collision circles (the ground they flatten), the others rectangles, entry
- * points, splines, extensions and proxies (proxies: invisible collision units). Items copied from the ICBM stamp would
- * keep the ICBM's record: its two small circles (the stamp stands on unflattened ground) and its proxies (invisible
- * walls). Each TCS stamp gets its own record: its circles (2024 or tcs_area.txt), every other array empty.
- * The circle layout is read from the ICBM's record, whose two circles are known (generated_stamp_settings). */
-#define SHAPE_HEADER 0xD8u /* 0.8.3: the whole record (the file's 0xE0 entry less its key); 0x80 left +0x80..+0xD7 to the circles */
+/* ---- shape records ----
+ * A location item's +0x00 points at its stamp's shape record (the stamp key 8 bytes before it; records live in
+ * generated_stamp_settings, shared by every item of the stamp): a header of {pointer, count} pairs, +0x00 the collision
+ * circles (the ground they flatten and keep clear), +0x10 the rectangles (0x1C each: {cx, cy, half width, half depth,
+ * 0.0f, 1.0f, u32 1}), +0x20 entry points, +0x30 splines, +0x40 extensions, +0x50 proxies (invisible collision units),
+ * then +0x60 1, +0x68.. the sub-level list and five more lists to +0xD0.
+ *   - shape item: a new record (a copy of the stamp's own header, or for an added stamp of the template's, with the given
+ *     circles / rectangles) and the stamp's items pointed at it: only these registrations change.
+ *   - shape shared: the given circles / rectangles written into the stamp's own record: every use of the stamp changes
+ *     (the way local.city-stamp-lot enlarges the city cannon lots, there by a memory scan, here through the item).
+ * An added stamp's record is the template's with every other array and the sub-level list emptied: kept, the template's
+ * proxies stood as invisible walls and its sub-level (the ICBM's b96fe7bf...) was placed too, with packages the mission
+ * never loads (purple ground). Not emptied: +0x60 and +0x70 (rotation types; emptied, no stamp could be placed). */
+#define SHAPE_HEADER 0xD8u /* the whole record (the file's 0xE0 entry less its key) */
+#define RECT_SIZE 0x1Cu
 
 static int FindFloat(const uint8_t* b, size_t n, float v, size_t from)
 {
@@ -1272,158 +1489,249 @@ static int FindFloat(const uint8_t* b, size_t n, float v, size_t from)
     return -1;
 }
 
-/* A shape record for one port, built from the template's (ICBM) layout; NULL when the layout is not understood. */
-static uint64_t MakeShape(const uint8_t* tplItem, uint64_t key, size_t p)
+/* The circle layout, from the ICBM's record (its two circles are known from generated_stamp_settings). */
+static int g_layout, g_stride, g_x0, g_y0, g_r0;
+static uint8_t g_circleTpl[0x80];
+
+static int CircleLayout(void)
 {
+    if (g_layout) return g_layout > 0;
+    g_layout = -1;
+    uint8_t item[LOCATION_ITEM], head[SHAPE_HEADER];
     uint64_t shape = 0, circles = 0, n = 0;
-    memcpy(&shape, tplItem, 8);
-    uint8_t head[SHAPE_HEADER], c[0x80];
+    if (!FindItem(KEY_ICBM, item)) { hf->log(g_mod, "shape: the ICBM stamp has no location item: no circle layout"); return 0; }
+    memcpy(&shape, item, 8);
     if (!shape || !Rd((uintptr_t)shape, head, sizeof head)) return 0;
     memcpy(&circles, head, 8); memcpy(&n, head + 8, 8);
-    if (!circles || n != 2 || !Rd((uintptr_t)circles, c, sizeof c)) { hf->log(g_mod, "shape: the template has %llu circles, not the ICBM's 2", (unsigned long long)n); return 0; }
-    int x0 = FindFloat(c, sizeof c, 3.69027901f, 0), y0 = FindFloat(c, sizeof c, -5.00320387f, 0), r0 = FindFloat(c, sizeof c, 39.1407433f, 0);
-    int x1 = FindFloat(c, sizeof c, -15.1819553f, 4);
+    if (!circles || n != 2 || !Rd((uintptr_t)circles, g_circleTpl, sizeof g_circleTpl)) { hf->log(g_mod, "shape: the ICBM has %llu circles, not 2", (unsigned long long)n); return 0; }
+    int x0 = FindFloat(g_circleTpl, sizeof g_circleTpl, 3.69027901f, 0), y0 = FindFloat(g_circleTpl, sizeof g_circleTpl, -5.00320387f, 0);
+    int r0 = FindFloat(g_circleTpl, sizeof g_circleTpl, 39.1407433f, 0), x1 = FindFloat(g_circleTpl, sizeof g_circleTpl, -15.1819553f, 4);
     if (x0 != 0 || y0 < 0 || r0 < 0 || x1 <= 0) { hf->log(g_mod, "shape: circle layout not recognised (x %d y %d r %d next %d)", x0, y0, r0, x1); return 0; }
-    size_t stride = (size_t)x1;
-    const Circle* src = kPorted[p].circles;
-    size_t count = kPorted[p].count;
-    if (strstr(kPorted[p].name, "Deactivate TCS site"))
+    g_stride = x1; g_x0 = x0; g_y0 = y0; g_r0 = r0;
+    g_layout = 1;
+    return 1;
+}
+
+static uint64_t NewCircles(const StampCfg* c)
+{
+    uint8_t* arr = VirtualAlloc(NULL, (size_t)c->nCircles * (size_t)g_stride + 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!arr) return 0;
+    for (int i = 0; i < c->nCircles; i++)
     {
-        LoadTcsArea();
-        if (g_tcsAreaN > 0) { src = g_tcsArea; count = (size_t)g_tcsAreaN; }
+        uint8_t* e = arr + (size_t)i * (size_t)g_stride;
+        memcpy(e, g_circleTpl, (size_t)g_stride); /* the template circle: its flattening fields */
+        memcpy(e + g_x0, &c->circles[i].x, 4); memcpy(e + g_y0, &c->circles[i].y, 4); memcpy(e + g_r0, &c->circles[i].r, 4);
     }
-    uint8_t* block = VirtualAlloc(NULL, 8 + SHAPE_HEADER + count * stride, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    return (uint64_t)(uintptr_t)arr;
+}
+
+static uint64_t NewRects(const StampCfg* c)
+{
+    uint8_t* arr = VirtualAlloc(NULL, (size_t)c->nRects * RECT_SIZE + 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!arr) return 0;
+    for (int i = 0; i < c->nRects; i++)
+    {
+        float v[6] = {c->rects[i].cx, c->rects[i].cy, c->rects[i].hw, c->rects[i].hd, 0.0f, 1.0f};
+        uint32_t one = 1;
+        memcpy(arr + (size_t)i * RECT_SIZE, v, sizeof v); memcpy(arr + (size_t)i * RECT_SIZE + 0x18, &one, 4);
+    }
+    return (uint64_t)(uintptr_t)arr;
+}
+
+/* A new record from the header at `base` with the config's circles / rectangles; `added`: the template's other arrays
+ * and sub-levels emptied (see above). 0 on failure. */
+static uint64_t MakeShape(StampCfg* c, uint64_t base, int added)
+{
+    uint8_t head[SHAPE_HEADER];
+    if (!base || !Rd((uintptr_t)base, head, sizeof head)) { hf->log(g_mod, "shape: %s: its base record %#llx is unreadable", c->name, (unsigned long long)base); return 0; }
+    if (c->nCircles > 0 && !CircleLayout()) return 0;
+    uint8_t* block = VirtualAlloc(NULL, 8 + SHAPE_HEADER, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!block) return 0;
-    memcpy(block, &key, 8);
+    memcpy(block, &c->key, 8);
     uint8_t* h = block + 8;
     memcpy(h, head, SHAPE_HEADER);
-    uint8_t* arr = h + SHAPE_HEADER;
-    for (size_t i = 0; i < count; i++)
-    {
-        memcpy(arr + i * stride, c, stride); /* the template circle: its flattening fields */
-        memcpy(arr + i * stride + x0, &src[i].x, 4);
-        memcpy(arr + i * stride + y0, &src[i].y, 4);
-        memcpy(arr + i * stride + r0, &src[i].r, 4);
-    }
-    uint64_t a = (uint64_t)(uintptr_t)arr, cnt = count;
-    memcpy(h, &a, 8); memcpy(h + 8, &cnt, 8);
-    /* every other {pointer, count} pair of the header emptied: no rectangles, entry points, splines, extensions, proxies */
     char cleared[160] = {0};
     size_t cl = 0;
-    /* +0x10..+0x5F: rectangles, entry points, splines, extensions, proxies (the ICBM's 7 at +0x50). Not +0x70: its
-     * one entry is the rotation types (2024: random for these stamps too); 0.6.2 emptied it and no stamp could be
-     * placed (the map regenerated forever). */
-    for (size_t o = 0x10; o + 16 <= 0x60; o += 8)
+    if (added)
     {
-        uint64_t ptr, num;
-        memcpy(&ptr, h + o, 8); memcpy(&num, h + o + 8, 8);
-        if (ptr > 0x10000 && ptr < 0x7FFFFFFFFFFFull && num > 0 && num < 0x10000)
+        for (size_t o = 0x10; o + 16 <= 0x60; o += 8)
         {
-            uint64_t z = 0;
-            memcpy(h + o, &z, 8); memcpy(h + o + 8, &z, 8);
-            cl += (size_t)snprintf(cleared + cl, sizeof cleared - cl, " +%#zx(%llu)", o, (unsigned long long)num);
-            o += 8;
+            uint64_t ptr, num;
+            memcpy(&ptr, h + o, 8); memcpy(&num, h + o + 8, 8);
+            if (ptr > 0x10000 && ptr < 0x7FFFFFFFFFFFull && num > 0 && num < 0x10000)
+            {
+                uint64_t z = 0;
+                memcpy(h + o, &z, 8); memcpy(h + o + 8, &z, 8);
+                cl += (size_t)snprintf(cleared + cl, sizeof cleared - cl, " +%#zx(%llu)", o, (unsigned long long)num);
+                o += 8;
+            }
         }
+        memset(h + 0x68, 0, 0x18);
+        memset(h + 0x80, 0, 0x50);
+        memset(h + 0xD0, 0, 8);
     }
-    /* 0.8.3: the rest as the 2024 record of these stamps (generated_stamp_settings.dl_bin of 2024-06-01, decrypted):
-     * +0x60 stays 1; the sub-level list (+0x68 level hash, +0x70 pointer, +0x78 count) empty, where the ICBM's held its
-     * own level b96fe7bf... once, so every ported site also placed an ICBM level whose packages the mission never loads
-     * (the purple ground); the five lists at +0x80..+0xCF empty; +0xD0 0. 186 current stamps have exactly this. */
-    memset(h + 0x68, 0, 0x18);
-    memset(h + 0x80, 0, 0x50);
-    memset(h + 0xD0, 0, 8);
-    char hx[SHAPE_HEADER * 2 + 1] = {0};
-    for (size_t k = 0; k < SHAPE_HEADER; k++) sprintf(hx + 2 * k, "%02x", head[k]);
-    hf->log(g_mod, "shape: %s: %zu circles (stride %zu, x %d y %d r %d), cleared%s; template header %s", kPorted[p].name, count, stride, x0, y0,
-            r0, cl ? cleared : " nothing", hx);
+    if (c->circlesSet)
+    {
+        uint64_t a = c->nCircles ? NewCircles(c) : 0, n = (uint64_t)c->nCircles;
+        if (c->nCircles && !a) return 0;
+        memcpy(h, &a, 8); memcpy(h + 8, &n, 8);
+    }
+    if (c->rectsSet)
+    {
+        uint64_t a = c->nRects ? NewRects(c) : 0, n = (uint64_t)c->nRects;
+        if (c->nRects && !a) return 0;
+        memcpy(h + 0x10, &a, 8); memcpy(h + 0x18, &n, 8);
+    }
+    uint64_t nc = 0, nr = 0;
+    memcpy(&nc, h + 8, 8); memcpy(&nr, h + 0x18, 8);
+    hf->log(g_mod, "shape: %s: new record %p from %#llx: %llu circle(s) (stride %d), %llu rectangle(s), cleared%s", c->name, (void*)h,
+            (unsigned long long)base, (unsigned long long)nc, g_stride, (unsigned long long)nr, cl ? cleared : " nothing");
     return (uint64_t)(uintptr_t)h;
 }
 
-/* Location items for the TCS stamps: copies of the template stamp's (Launch ICBM) item with the TCS stamp's key and
- * its own shape record, appended to the template's group. The game's own items stay as they are. */
-static void PlaceItems(uintptr_t pass, uint64_t templateKey)
+/* shape shared: the stamp's own record gets the config's arrays. Each {pointer, count} is written so that a reader sees
+ * the old pair or one whose count fits its array (growing: pointer first; shrinking: count first). */
+static int WriteShared(StampCfg* c, uint64_t record)
 {
-    ReadGroups(HolderOf(pass));
+    uint8_t head[0x20];
+    if (!record || !Rd((uintptr_t)record, head, sizeof head)) return 0;
+    if (c->nCircles > 0 && !CircleLayout()) return 0;
+    for (int k = 0; k < 2; k++)
+    {
+        int set = k == 0 ? c->circlesSet : c->rectsSet;
+        if (!set) continue;
+        int n = k == 0 ? c->nCircles : c->nRects;
+        uint64_t ptr = n ? (k == 0 ? NewCircles(c) : NewRects(c)) : 0, cnt = (uint64_t)n, oldCnt = 0;
+        if (n && !ptr) return 0;
+        memcpy(&oldCnt, head + 0x10 * k + 8, 8);
+        uintptr_t at = (uintptr_t)record + 0x10u * (uintptr_t)k;
+        int ok = cnt >= oldCnt ? (hf->write(at, &ptr, 8) == 0 && hf->write(at + 8, &cnt, 8) == 0)
+                               : (hf->write(at + 8, &cnt, 8) == 0 && hf->write(at, &ptr, 8) == 0);
+        hf->log(g_mod, "shape: %s: shared record %#llx %s: %llu -> %llu%s", c->name, (unsigned long long)record, k == 0 ? "circles" : "rectangles",
+                (unsigned long long)oldCnt, (unsigned long long)cnt, ok ? "" : ": write refused");
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
+static void EditItem(const StampCfg* c, uint8_t* item)
+{
+    for (int i = 0; i < c->nEdits; i++) memcpy(item + c->edits[i].off, c->edits[i].bytes, c->edits[i].size);
+    for (int i = 0; i < c->nZero; i++) memset(item + c->zeroOff[i], 0, c->zeroLen[i]);
+}
+
+/* Appends a copy of the template's item, with the stamp's key, own shape and field edits, to the template's group. */
+static void AddStamp(StampCfg* c)
+{
     uint8_t tpl[LOCATION_ITEM];
-    Group* group = FindItem(templateKey, tpl);
-    if (!group) { hf->log(g_mod, "items: the template stamp %016llx has no location item: nothing placed", (unsigned long long)templateKey); g_itemsPlaced = -1; return; }
+    Group* group = FindItem(c->addFrom, tpl);
+    if (!group) { hf->log(g_mod, "add: %s: the template %016llx has no location item: not added", c->name, (unsigned long long)c->addFrom); c->applied = -1; return; }
     float tr[4];
     uint32_t level = 0, flags = 0;
     memcpy(tr, tpl + 0xD8, sizeof tr); memcpy(&level, tpl + 0x60, 4); memcpy(&flags, tpl + 0xE8, 4);
-    hf->log(g_mod, "items: template stamp %016llx in set %08x group %08x (%u items): radius %.1f centre %.1f,%.1f radius %.1f, level word %08x, flags %08x",
-            (unsigned long long)templateKey, group->set, group->id, group->n, (double)tr[0], (double)tr[1], (double)tr[2], (double)tr[3], level, flags);
-    uint32_t done = 0;
-    for (size_t p = 0; p < PORTED_COUNT; p++)
+    hf->log(g_mod, "add: %s: template %016llx in set %08x group %08x (%u items): radius %.1f centre %.1f,%.1f radius %.1f, level word %08x, flags %08x",
+            c->name, (unsigned long long)c->addFrom, group->set, group->id, group->n, (double)tr[0], (double)tr[1], (double)tr[2], (double)tr[3], level, flags);
+    if (!c->circlesSet && !c->rectsSet) hf->log(g_mod, "add: %s: no circles or rectangles given: it keeps the template's footprint", c->name);
+    uint8_t item[LOCATION_ITEM];
+    memcpy(item, tpl, sizeof item);
+    memcpy(item + 8, &c->key, 8);
+    uint64_t tplShape = 0;
+    memcpy(&tplShape, tpl, 8);
+    uint64_t own = MakeShape(c, tplShape, 1);
+    if (own) memcpy(item, &own, 8);
+    else hf->log(g_mod, "add: %s: no shape record of its own: it keeps the template's", c->name);
+    EditItem(c, item);
+    uint32_t n = group->n;
+    uint8_t* fresh = VirtualAlloc(NULL, (size_t)(n + 1) * LOCATION_ITEM, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!fresh || !Rd((uintptr_t)group->list, fresh, (size_t)n * LOCATION_ITEM)) { if (fresh) VirtualFree(fresh, 0, MEM_RELEASE); c->applied = -1; return; }
+    memcpy(fresh + (size_t)n * LOCATION_ITEM, item, LOCATION_ITEM);
+    uint64_t list = (uint64_t)(uintptr_t)fresh;
+    uint32_t count = n + 1;
+    /* the list first, then the larger count: a reader sees the old count, or the new list with it */
+    if (hf->write(group->at + 8, &list, 8) != 0 || hf->write(group->at + 0x10, &count, 4) != 0)
     {
-        uint64_t key = kPorted[p].key;
-        /* No item for the record-only stamp: it has no level and no package in the 2024 build either, so the 2024 game
-         * never placed it; placed, it showed the missing-unit "?" on flat ground and spawned no objective. */
-        if (strstr(kPorted[p].name, "records only")) { done++; continue; }
-        if (FindItem(key, NULL)) { done++; continue; }
-        uint8_t item[LOCATION_ITEM];
-        /* The template's own bounding radius and centre (+0xD8..+0xE4) are kept. Never change them: with the stamps'
-         * 2024 outer radii (143-187 m) SpreadLocations failed. The footprint is the shape record's circles. */
-        float radius = 0.0f;
-        memcpy(&radius, tpl + 0xD8, 4);
-        memcpy(item, tpl, sizeof item);
-        memcpy(item + 8, &key, 8);
-        uint64_t own = MakeShape(tpl, key, p);
-        if (own) memcpy(item, &own, 8);
-        /* Every difficulty. The level word (+0x60, bit n admits level n) of the ICBM template is 0x3FE, levels 1-9
-         * only, so at 10 and 11 the stamps were never offered and the map regenerated forever. */
-        uint32_t levels = 0xFFFEu;
-        memcpy(item + 0x60, &levels, 4);
-        /* The stamps' own 2024 registration (generated_location_groups of 2024-06-01), carried to this build's layout
-         * by the 341 stamps both builds have (memory = this build's file + 8): +0x110 category 4 (ICBM 6), +0x15C
-         * 0x050000FF, +0x160 0x434 (ICBM 0x430), the second list (+0x100) empty, subregion clearance 24 m. +0x138
-         * (SubRegionType) was 18 in 2024, SubRegionType_Bugs; it is 0 here, as the ICBM's: no subregion requirement. */
-        {
-            uint32_t category = 4, c138 = 0, w15c = 0x050000FFu, w160 = 0x434u;
-            float clearance = 24.0f;
-            memcpy(item + 0x110, &category, 4);
-            memcpy(item + 0x138, &c138, 4);
-            memcpy(item + STAMP_CLEARANCE_OFFSET, &clearance, 4);
-            memcpy(item + 0x15C, &w15c, 4);
-            memcpy(item + 0x160, &w160, 4);
-            memset(item + 0x100, 0, 16);
-        }
-        uint32_t n = group->n;
-        uint8_t* fresh = VirtualAlloc(NULL, (size_t)(n + 1) * LOCATION_ITEM, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-        if (!fresh || !Rd((uintptr_t)group->list, fresh, (size_t)n * LOCATION_ITEM)) { if (fresh) VirtualFree(fresh, 0, MEM_RELEASE); continue; }
-        memcpy(fresh + (size_t)n * LOCATION_ITEM, item, LOCATION_ITEM);
-        uint64_t list = (uint64_t)(uintptr_t)fresh;
-        uint32_t count = n + 1;
-        /* the list first, then the larger count: a reader sees the old count, or the new list with it */
-        if (hf->write(group->at + 8, &list, 8) != 0 || hf->write(group->at + 0x10, &count, 4) != 0)
-        {
-            hf->log(g_mod, "items: %s: refused", kPorted[p].name);
-            continue;
-        }
-        group->list = list;
-        group->n = count;
-        done++;
-        float clearance = 0.0f;
-        memcpy(&clearance, item + STAMP_CLEARANCE_OFFSET, 4);
-        hf->log(g_mod, "items: %s placed in group %08x (radius %.1f, subregion clearance %.1f)",
-                kPorted[p].name, group->id, (double)radius, (double)clearance);
+        hf->log(g_mod, "add: %s: refused", c->name);
+        c->applied = -1;
+        return;
     }
-    g_itemsPlaced = done == PORTED_COUNT ? 1 : -1;
+    group->list = list;
+    group->n = count;
+    uint32_t levels = 0;
+    float clearance = 0.0f;
+    memcpy(&levels, item + 0x60, 4); memcpy(&clearance, item + 0x148, 4);
+    hf->log(g_mod, "add: %s placed in group %08x (radius %.1f kept, level word %08x, subregion clearance %.1f)", c->name, group->id,
+            (double)tr[0], levels, (double)clearance);
+    c->applied = 1;
 }
 
-/* ---- the TCS objectives ----
+/* Field edits and the footprint on every existing item of the stamp. */
+static void EditStamp(StampCfg* c)
+{
+    uint64_t newShape = 0, shared = 0;
+    int items = 0, refused = 0;
+    for (uint32_t g = 0; g < g_groupCount; g++)
+        for (uint32_t i = 0; i < g_groups[g].n && g_groups[g].list; i++)
+        {
+            uintptr_t at = (uintptr_t)g_groups[g].list + (uintptr_t)i * LOCATION_ITEM;
+            uint8_t item[LOCATION_ITEM], edited[LOCATION_ITEM];
+            uint64_t k = 0, shape = 0;
+            if (!Rd(at, item, sizeof item)) continue;
+            memcpy(&k, item + 8, 8);
+            if (k != c->key) continue;
+            items++;
+            memcpy(&shape, item, 8);
+            memcpy(edited, item, sizeof edited);
+            EditItem(c, edited);
+            for (uint32_t o = 0x10; o < LOCATION_ITEM; o += 4) /* only the bytes that change */
+                if (memcmp(edited + o, item + o, 4) && hf->write(at + o, edited + o, 4) != 0) refused++;
+            if (c->shapeMode == SHAPE_ITEM)
+            {
+                if (!newShape) newShape = MakeShape(c, shape, 0);
+                if (newShape && hf->write(at, &newShape, 8) != 0) refused++;
+            }
+            else if (c->shapeMode == SHAPE_SHARED && shape != shared)
+            {
+                if (!WriteShared(c, shape)) refused++;
+                shared = shape;
+            }
+            hf->log(g_mod, "edit: %s: item in set %08x group %08x edited", c->name, g_groups[g].set, g_groups[g].id);
+        }
+    if (!items) hf->log(g_mod, "edit: %s has no location item: nothing changed (use 'add <template>' to register it)", c->name);
+    c->applied = items && !refused ? 1 : -1;
+    if (refused) hf->log(g_mod, "edit: %s: %d write(s) refused", c->name, refused);
+}
+
+static void ApplyStamp(StampCfg* c)
+{
+    if (c->addFrom && !FindItem(c->key, NULL)) AddStamp(c);
+    else
+    {
+        if (c->addFrom) hf->log(g_mod, "add: %s is already registered: its items are edited instead", c->name);
+        EditStamp(c);
+    }
+}
+/* ---- objectives to open at the start (config: open_objective <entity> [name]) ----
  * An objective's state is [ObjectiveManager+0x60] + i * 0x1078 + 0x1018, copied from the replicated record [+0x68] +
  * i * 0x64 + 0x20: 0 open, 1 not yet open (start_inactive), 2/3 over. 0x4D7FC0(_, id) -> 0x5D80F0 opens one (1 -> 0);
- * id is the objective's entity id ([+0x50][i] + 8). */
-#define ENT_TCS_DEACTIVATE 0x4BAC90C3B06A45D2ull /* Deactivate Termicide Tower objective, behaviour 385 */
-#define ENT_TCS_EGGS 0x178183C8C74C6EBAull       /* Destroy Mutated Eggs objective, behaviour 386 */
+ * id is the objective's entity id ([+0x50][i] + 8), its entity hash at [+0x50][i] + 0.
+ * Only for objectives whose opening event never reaches a ported stamp: the Deactivate TCS objectives (behaviours 385 and
+ * 386) open on OnLanded (0x6293C393; game.dll 0x49B505 / 0x49B5F5 -> 0x4D7FC0), which a mission on the ported stamp never
+ * gets. Each listed objective is opened once, with the game's own call, the first time it is seen closed; after that the
+ * game alone runs it. Their state changes and units are logged. */
 #define RVA_OBJ_OPEN 0x4D7FC0u
 #define OBJ_OPEN_BYTES "48 83 EC 28 3B 15"
 typedef void (*ObjOpenFn)(void* unused, uint32_t id);
 
-/* Each TCS objective's own units (record +8 count, unit handles at +0x10 + 16 * k), named by resource, when the
- * mission's objectives appear, 20 s in, and whenever a TCS objective changes. 0x4D7C00 (which objective a behaviour's
+static const char* OpenName(uint64_t hash)
+{
+    for (int i = 0; i < g_openCount; i++) if (g_open[i].entity == hash) return g_open[i].name;
+    return NULL;
+}
+
+/* An objective's own units (record +8 count, unit handles at +0x10 + 16 * k), by resource (top 16 bits), when the
+ * mission's objectives appear, 20 s in, and whenever a listed objective changes. 0x4D7C00 (which objective a behaviour's
  * entity belongs to) takes the first objective whose record lists the entity's unit. */
-static void DumpTcsUnits(uint32_t i, uint64_t objs, const char* name, const char* why)
+static void DumpObjectiveUnits(uint32_t i, uint64_t objs, const char* name, const char* why)
 {
     uintptr_t rec = (uintptr_t)objs + (uintptr_t)i * 0x1078u;
     uint32_t count = 0;
@@ -1443,16 +1751,16 @@ static void DumpTcsUnits(uint32_t i, uint64_t objs, const char* name, const char
         if (uo && g_resOffset >= 0) Rd((uintptr_t)uo + (uintptr_t)g_resOffset, &res, 8);
         at += (size_t)snprintf(line + at, sizeof line - at, " %x:%04llx", unit, (unsigned long long)(res >> 48));
     }
-    hf->log(g_mod, "TCS objective %u (%s) units, %s: %u (handle:resource top 16 bits; 7a0d = button, 87da = pillar, dda9 = deactivate marker, 5d9c = egg marker, 4804 = egg cluster)%s",
-            i, name, why, count, line);
+    hf->log(g_mod, "objective %u (%s) units, %s: %u (handle:resource top 16 bits)%s", i, name, why, count, line);
 }
 
-static void WatchTcsObjectives(void)
+/* Every frame: the listed objectives' state and step (replicated record [+0x68] + i * 0x64 + 0x18), each change logged. */
+static void WatchObjectives(void)
 {
     static uint32_t lastId[16], lastState[16], lastStep[16];
     static ULONGLONG dumped20[16];
     static LONG logged;
-    if (logged > 600) return;
+    if (!g_openCount || logged > 600) return;
     HfObjectiveManager* m = hf_global_ObjectiveManager(g_mod);
     uint32_t n = 0;
     uint64_t ents = 0, objs = 0, net = 0;
@@ -1463,43 +1771,41 @@ static void WatchTcsObjectives(void)
         uint64_t ent = 0, hash = 0;
         uint32_t id = 0, st = 0, step = 0;
         if (!Rd((uintptr_t)ents + 8u * i, &ent, 8) || !ent || !Rd((uintptr_t)ent, &hash, 8) || !Rd((uintptr_t)ent + 8, &id, 4)) continue;
-        if (hash != ENT_TCS_DEACTIVATE && hash != ENT_TCS_EGGS) continue;
+        const char* nm = OpenName(hash);
+        if (!nm) continue;
         Rd((uintptr_t)objs + (uintptr_t)i * 0x1078u + 0x1018u, &st, 4);
         Rd((uintptr_t)net + (uintptr_t)i * 0x64u + 0x18u, &step, 4);
-        const char* nm = hash == ENT_TCS_DEACTIVATE ? "Deactivate Termicide Tower" : "Destroy Mutated Eggs";
-        if (lastId[i] != id) { lastId[i] = id; lastState[i] = 0xFFFFFFFFu; lastStep[i] = 0xFFFFFFFFu; dumped20[i] = 0; DumpTcsUnits(i, objs, nm, "at the start"); }
-        if (!dumped20[i] && g_missionTick && GetTickCount64() - g_missionTick > 20000) { dumped20[i] = 1; DumpTcsUnits(i, objs, nm, "20 s in"); }
+        if (lastId[i] != id) { lastId[i] = id; lastState[i] = 0xFFFFFFFFu; lastStep[i] = 0xFFFFFFFFu; dumped20[i] = 0; DumpObjectiveUnits(i, objs, nm, "at the start"); }
+        if (!dumped20[i] && g_missionTick && GetTickCount64() - g_missionTick > 20000) { dumped20[i] = 1; DumpObjectiveUnits(i, objs, nm, "20 s in"); }
         if (st == lastState[i] && step == lastStep[i]) continue;
         logged++;
-        hf->log(g_mod, "TCS objective %u (%s, id %#x): state %d -> %u, step %d -> %u (%llu ms into the mission)", i,
+        hf->log(g_mod, "objective %u (%s, id %#x): state %d -> %u, step %d -> %u (%llu ms into the mission)", i,
                 nm, id, (int)lastState[i], st, (int)lastStep[i], step,
                 (unsigned long long)(g_missionTick ? GetTickCount64() - g_missionTick : 0));
         if (lastState[i] != 0xFFFFFFFFu)
             for (uint32_t j = 0; j < n; j++)
             {
                 uint64_t e2 = 0, h2 = 0;
-                if (Rd((uintptr_t)ents + 8u * j, &e2, 8) && e2 && Rd((uintptr_t)e2, &h2, 8) && (h2 == ENT_TCS_DEACTIVATE || h2 == ENT_TCS_EGGS))
-                    DumpTcsUnits(j, objs, h2 == ENT_TCS_DEACTIVATE ? "Deactivate Termicide Tower" : "Destroy Mutated Eggs", "after the change");
+                const char* n2;
+                if (Rd((uintptr_t)ents + 8u * j, &e2, 8) && e2 && Rd((uintptr_t)e2, &h2, 8) && (n2 = OpenName(h2)) != NULL)
+                    DumpObjectiveUnits(j, objs, n2, "after the change");
             }
         lastState[i] = st;
         lastStep[i] = step;
     }
 }
 
-/* The two Deactivate TCS objectives start closed (state 1) and, hidden while closed, show neither their map marker nor
- * the egg counter. Behaviours 385 (deactivate) and 386 (eggs) open their objective on event 0x6293C393 (OnLanded;
- * game.dll 0x49B505 / 0x49B5F5 -> 0x4D7FC0), which a mission on the ported stamp never gets. Each is opened once, with
- * the game's own call, the first time it is seen closed; after that the game alone runs them. */
-static void OpenTcsObjectives(void)
+static void OpenObjectives(void)
 {
     static int checked = 0;
     static ObjOpenFn open;
-    static uint32_t tcsOpened[16];
+    static uint32_t opened[16];
+    if (!g_openCount) return;
     if (!checked)
     {
         checked = 1;
         if (hf->code_matches(g_game + RVA_OBJ_OPEN, OBJ_OPEN_BYTES)) open = (ObjOpenFn)(g_game + RVA_OBJ_OPEN);
-        hf->log(g_mod, "objectives: TCS opening %s", open ? "ready (game.dll+0x4D7FC0)" : "off: game.dll+0x4D7FC0 not the reviewed code");
+        hf->log(g_mod, "objectives: opening %s", open ? "ready (game.dll+0x4D7FC0)" : "off: game.dll+0x4D7FC0 not the reviewed code");
     }
     HfObjectiveManager* m = hf_global_ObjectiveManager(g_mod);
     uint32_t n = 0;
@@ -1511,12 +1817,12 @@ static void OpenTcsObjectives(void)
         uint64_t ent = 0, hash = 0;
         uint32_t id = 0, st = 0;
         if (!Rd((uintptr_t)ents + 8u * i, &ent, 8) || !ent || !Rd((uintptr_t)ent, &hash, 8) || !Rd((uintptr_t)ent + 8, &id, 4)) continue;
-        if (hash != ENT_TCS_DEACTIVATE && hash != ENT_TCS_EGGS) continue;
-        const char* name = hash == ENT_TCS_DEACTIVATE ? "Deactivate Termicide Tower" : "Destroy Mutated Eggs";
+        const char* name = OpenName(hash);
+        if (!name) continue;
         Rd((uintptr_t)objs + (uintptr_t)i * 0x1078u + 0x1018u, &st, 4);
-        if (hash == ENT_TCS_DEACTIVATE && g_missionId != id) { g_missionId = id; g_missionTick = GetTickCount64(); }
-        if (tcsOpened[i] == id || (st != 0 && st != 1)) continue;
-        tcsOpened[i] = id;
+        if (hash == g_open[0].entity && g_missionId != id) { g_missionId = id; g_missionTick = GetTickCount64(); } /* the first listed objective marks the mission */
+        if (opened[i] == id || (st != 0 && st != 1)) continue;
+        opened[i] = id;
         if (st == 1)
         {
             open(NULL, id);
@@ -1533,8 +1839,8 @@ static float g_wait;
 static void Tick(HfMod* mod, float dt, void* user)
 {
     (void)mod; (void)user;
-    if (g_game) WatchTcsObjectives(); /* every frame, so quick state flips are not missed */
-    if (g_game) OpenTcsObjectives();
+    if (g_game) WatchObjectives(); /* every frame, so quick state flips are not missed */
+    if (g_game) OpenObjectives();
     g_wait += dt;
     if (g_wait < 2.0f) return;
     g_wait = 0.0f;
@@ -1547,15 +1853,15 @@ static void Tick(HfMod* mod, float dt, void* user)
      * the engine has all of each. One reference, taken once, held for the session. */
     int resident = 0;
     HfFn_PackageHasLoaded hasLoaded = hf_fn_PackageHasLoaded(g_mod);
-    if (!g_pkgRequested)
+    if (!g_pkgRequested && g_bundleCount)
     {
         HfFn_RequestPackages request = hf_fn_RequestPackages(g_mod);
         HfPackageSystem* system = hf_global_PackageSystem(g_mod);
         if (request && system && system->map)
         {
-            request(system, kDepBundles, (uint32_t)DEP_COUNT);
+            request(system, g_bundles, g_bundleCount);
             g_pkgRequested = 1;
-            hf->log(g_mod, "packages: requested the %u bundles the stamps' levels draw on", (unsigned)DEP_COUNT);
+            hf->log(g_mod, "packages: requested the %u bundles the stamps' levels draw on", (unsigned)g_bundleCount);
         }
         else if (!g_pkgWaitLogged)
         {
@@ -1566,26 +1872,26 @@ static void Tick(HfMod* mod, float dt, void* user)
     /* 1.0.22: the count dropped between missions (40 -> 33 -> 39 of 40 in the 1.0.21 test) and a TCS mission began with
      * one bundle not resident: its models drew as the engine's magenta "?" stand-in. A bundle that was resident and is
      * not any more is asked for again (one more reference), and each change is named. */
-    static uint8_t wasResident[DEP_COUNT];
+    static uint8_t wasResident[MAX_BUNDLES];
     static uint32_t rerequests;
-    for (size_t p = 0; p < DEP_COUNT && g_pkgRequested; p++)
+    for (size_t p = 0; p < g_bundleCount && g_pkgRequested; p++)
     {
-        int st = hasLoaded && hasLoaded(kDepBundles[p]) ? HF_PACKAGE_RESIDENT : HF_PACKAGE_LOADING;
+        int st = hasLoaded && hasLoaded(g_bundles[p]) ? HF_PACKAGE_RESIDENT : HF_PACKAGE_LOADING;
         if (st != HF_PACKAGE_RESIDENT && wasResident[p] == 1)
         {
             HfFn_RequestPackages request = hf_fn_RequestPackages(g_mod);
             HfPackageSystem* system = hf_global_PackageSystem(g_mod);
             if (request && system && system->map && rerequests < 400)
             {
-                request(system, &kDepBundles[p], 1u);
+                request(system, &g_bundles[p], 1u);
                 rerequests++;
-                hf->log(g_mod, "packages: bundle %016llx is no longer resident: asked for again (#%u)", (unsigned long long)kDepBundles[p], rerequests);
+                hf->log(g_mod, "packages: bundle %016llx is no longer resident: asked for again (#%u)", (unsigned long long)g_bundles[p], rerequests);
             }
             wasResident[p] = 2; /* asked again; logged once until it is back */
         }
         if (st == HF_PACKAGE_RESIDENT && wasResident[p] != 1)
         {
-            if (wasResident[p] == 2) hf->log(g_mod, "packages: bundle %016llx is resident again", (unsigned long long)kDepBundles[p]);
+            if (wasResident[p] == 2) hf->log(g_mod, "packages: bundle %016llx is resident again", (unsigned long long)g_bundles[p]);
             wasResident[p] = 1;
         }
         g_pkgState[p] = st;
@@ -1597,9 +1903,9 @@ static void Tick(HfMod* mod, float dt, void* user)
         char miss[400];
         size_t at = 0;
         miss[0] = 0;
-        for (size_t p = 0; p < DEP_COUNT && at < sizeof miss - 20; p++)
-            if (g_pkgState[p] != HF_PACKAGE_RESIDENT) at += (size_t)snprintf(miss + at, sizeof miss - at, " %016llx", (unsigned long long)kDepBundles[p]);
-        hf->log(g_mod, "packages: %d of %u bundles resident%s%s%s", resident, (unsigned)DEP_COUNT, at ? " (not:" : "", miss, at ? ")" : "");
+        for (size_t p = 0; p < g_bundleCount && at < sizeof miss - 20; p++)
+            if (g_pkgState[p] != HF_PACKAGE_RESIDENT) at += (size_t)snprintf(miss + at, sizeof miss - at, " %016llx", (unsigned long long)g_bundles[p]);
+        hf->log(g_mod, "packages: %d of %u bundles resident%s%s%s", resident, (unsigned)g_bundleCount, at ? " (not:" : "", miss, at ? ")" : "");
     }
 }
 
@@ -1608,9 +1914,10 @@ HF_MOD_EXPORT int hellforge_mod_init(const HfApi* api, HfMod* mod)
     hf = api; g_mod = mod;
     if (hf->version < 16) return 1;
     if (strcmp(hf->build_id(), BUILD) != 0) { hf->log(mod, "game build %s is not " BUILD ": nothing is done", hf->build_id()); return 0; }
-    hf->log(mod, "TCS Stamp Loader 1.0.0 (from local.darkfluid-port 1.3.2): TCS-A / TCS-B location items for every difficulty, "
-                 "their collision circles (tcs_area.txt overrides), dependency bundles held, TCS objectives opened at the start, "
-                 "three crash guards; generation and TCS lot measurements logged");
+    hf->log(mod, "Stamp Loader " VERSION " (from local.darkfluid-port 1.3.2 via tcs-stamp-loader 1.0.0): stamp registrations and "
+                 "footprints from stamps.txt / stamps.d, applied on the first map generation; bundles held, listed objectives opened "
+                 "at the start, crash guards, generation logs");
+    ReadConfig();
     if (!hf->on_game_thread(mod, Tick, NULL)) hf->log(mod, "no game-thread callback: nothing is done");
     return 0;
 }

@@ -71,7 +71,7 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
 5. **安裝與測試**：
    - 把地圖包複製到 HellForge 的 `mods/<PACKS 名稱>`。
    - 地圖包都改同一組 TCS 印模，只能啟用一個；跟 `zz.darkfluid-resources` 也不能同時開。
-   - TCS 印模要靠一個 code mod 載入：`local.darkfluid-port`，或從它抽出、在這個庫公開的 `mods/tcs-stamp-loader`（`local.tcs-stamp-loader`，見它的 README）。兩個只能開一個。tcs-stamp-loader 1.0.0 還沒實機驗證，驗證前照舊用 darkfluid-port。
+   - TCS 印模要靠一個 code mod 載入：`local.darkfluid-port`，或從它抽出、在這個庫公開的 `mods/stamp-loader`（`local.stamp-loader`，見它的 README）。兩個只能開一個。stamp-loader 2.0.0 還沒實機驗證，驗證前照舊用 darkfluid-port。
    - 房主按 F11 開 host-ops-test，選蟲族星球、任務組 6，自定義任務選 #92。
    - 測試清單：
      - 能進任務、外觀和貼圖正常，顏色對（布料、油漆），鐵絲網透明。
@@ -88,7 +88,7 @@ description: Port a map from another game (CS2 / Source 2 so far; GMod and s&box
    - 圓要蓋住地圖、平台和外圍 15 m 左右。dust2 的範例是 `docs/tcs_area_dust2.txt`（35 個 40 m 圓，圓心限制在目標範圍內，用貪婪法選）。
    - 不要改地點項目的半徑（+0xD8），改大會讓 SpreadLocations 失敗、地圖一直重新產生。
    - 連線時所有玩家要用同一份 mod 和 `tcs_area.txt`。
-   - 原始碼：這個庫的 `mods/tcs-stamp-loader/src/tcs_stamp_loader.c`（`LoadTcsArea`、`MakeShape`、`PlaceItems`），從 darkfluid-port 1.3.2 抽出。用 tcs-stamp-loader 時，`tcs_area.txt` 放在它的資料夾。
+   - 原始碼：這個庫的 `mods/stamp-loader/src/stamp_loader.c`（`ReadConfig`、`MakeShape`、`AddStamp`），從 darkfluid-port 1.3.2 抽出、改成設定檔驅動。用 stamp-loader 時，`tcs_area.txt` 放在它的資料夾（預設 `stamps.txt` 會讀），或在 `stamps.d\` 放一份設定用 `circles_file` 指定。
 
 ## 城市印模（大地圖）
 
@@ -125,6 +125,7 @@ TCS 印模也可以用 `tcs_area.txt` 放大（上面第 6 步）。城市印模
 - **改法**：
   - 改共用紀錄（`local.city-stamp-lot`）：原地改矩形半寬或圓半徑，影響所有用到這個印模的地方。城市、殖民地、工廠的矩形都適用。
   - 換登記的形狀指標（TCS 載入器的 MakeShape 和 `tcs_area.txt`）：只影響這筆登記，適合野外的圓。
+  - 通用做法：`mods/stamp-loader` 的設定檔（`stamps.txt`、`stamps.d\*.txt`）可以對任何印模鍵做新登記（`add <範本>`）、改登記欄位、換佔地圓或矩形（`shape item` 只改這筆登記、`shape shared` 改共用紀錄），給自創任務當基底。只有 TCS 的 `add`＋`shape item` 有實測對應；`shape shared` 和其他任務類型都還沒測。
   - 都要在第一次產生地圖之前改完；佔地越大越容易放不下而一直重新產生；連線時所有玩家要同一份 mod 和設定。
 - **典型大小**：野外目標 1～18 個圓（外接中位 47 m）、POI 4～53 m、城市地塊 64 × 64 m、殖民地是 32 m 格線的矩形（64～160 m）、工廠 22～132 m 的矩形。
 
